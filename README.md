@@ -2,6 +2,8 @@
 
 **A Kanban board that teams use together, live.** Move a card and it moves on everyone's screen. You can see who is on the board, where their cursor is and which card they are editing.
 
+**[Try the live demo](https://boardly-demo.vercel.app)**: sign up, create a workspace and start a board from a template. It is a demo, so due-date reminders are off and notification emails are not sent to visitors.
+
 ![A Boardly board. Jane is editing a card and Maya's cursor is on the board.](docs/screenshots/board.png)
 
 **Contents:** [What you can do](#what-you-can-do) · [Run it on your computer](#run-it-on-your-computer) · [How it works](#how-it-works) · [Interesting problems I solved](#interesting-problems-i-solved) · [Tests](#running-the-tests) · [Project layout](#project-layout) · [Put it online](docs/deployment.md)

@@ -9,6 +9,8 @@ You need:
 
 Liveblocks, UploadThing, Resend and Inngest are optional, as they are locally.
 
+**Only want a demo?** You don't need a domain. Skip step 2, use your Clerk development keys and the free `your-project.vercel.app` address, and leave the optional parts out. Clerk allows up to 100 users this way, and it is not meant for real use.
+
 ## 1. Create the database
 
 1. Create a project in Neon and copy its connection string.
@@ -41,6 +43,8 @@ Import the repository in Vercel, add these settings, and deploy:
 | `RESEND_API_KEY`, `EMAIL_FROM` | Optional: emails. Verify your domain in Resend and use an address on it |
 
 Leave `INNGEST_DEV` out. It is only for local work.
+
+In the project's **Functions** settings, pick the region closest to your database and deploy again. Otherwise every page waits for a trip across the ocean.
 
 Then connect your domain to the project in Vercel.
 
