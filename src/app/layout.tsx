@@ -24,6 +24,10 @@ export const viewport: Viewport = {
   ],
 };
 
+// Clerk draws its own borders so faintly that fields are hard to spot, above all in dark mode.
+const clerkField =
+  "border border-foreground/35 shadow-none hover:border-foreground/55 focus:border-ring focus:ring-3 focus:ring-ring/30 aria-invalid:border-destructive";
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${hanken.variable} ${jetbrains.variable} h-full`} suppressHydrationWarning>
@@ -51,6 +55,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               colorDanger: "var(--destructive)",
               borderRadius: "0.5rem",
               fontFamily: "var(--font-hanken)",
+            },
+            elements: {
+              formFieldInput: clerkField,
+              otpCodeFieldInput: clerkField,
+              socialButtonsBlockButton: "border border-foreground/20 shadow-none hover:border-foreground/35",
             },
           }}
         >

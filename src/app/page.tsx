@@ -179,7 +179,7 @@ export default async function Home() {
       <footer className="border-t">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-3 px-4 py-6 text-sm text-muted-foreground sm:px-6">
           <Logo className="text-foreground" />
-          <span className="ml-auto">Made with Next.js, Liveblocks and Postgres.</span>
+          <span className="ml-auto">Made by Arnis Rexhepi</span>
         </div>
       </footer>
     </div>
