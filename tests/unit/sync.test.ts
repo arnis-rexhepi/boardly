@@ -85,6 +85,32 @@ describe("mutation queue", () => {
     expect(queue.getStatus()).toEqual({ pending: 0, offline: false });
     expect(send).toHaveBeenCalledTimes(2);
   });
+
+  it("tells when a new card is saved, so its details can be loaded", async () => {
+    let release!: () => void;
+    const { queue, dispatch } = setup(async (command) => {
+      if (command.type === "createCard") await new Promise<void>((resolve) => (release = resolve));
+      return { ok: true, data: null };
+    });
+    const created = vi.fn();
+
+    dispatch({ type: "createCard", input: { id: "new", listId: "todo", title: "New" } });
+    void queue.whenCardCreated("new").then(created);
+    await flush();
+    expect(created).not.toHaveBeenCalled();
+    // Cards the server already knows never wait.
+    await queue.whenCardCreated("a");
+
+    release();
+    await flush();
+    expect(created).toHaveBeenCalledOnce();
+  });
+
+  it("stops waiting for a new card when the server refuses it", async () => {
+    const { queue, dispatch } = setup(async () => ({ ok: false, error: "Not allowed", code: "FORBIDDEN" }));
+    dispatch({ type: "createCard", input: { id: "new", listId: "todo", title: "New" } });
+    await expect(queue.whenCardCreated("new")).resolves.toBeUndefined();
+  });
 });
 
 describe("board store", () => {

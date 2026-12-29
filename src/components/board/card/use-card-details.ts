@@ -26,7 +26,7 @@ function toSummary(card: CardDetails["card"]): CardSummary {
  * showing what the server saved.
  */
 export function useCardDetails(cardId: string) {
-  const { store, shareToken } = useBoardContext();
+  const { store, queue, shareToken } = useBoardContext();
   const [state, setState] = useState<DetailsState>({ status: "loading" });
   const latest = useRef(0);
 
@@ -34,6 +34,8 @@ export function useCardDetails(cardId: string) {
     // Several reloads can overlap; only the newest answer is used.
     const request = ++latest.current;
     try {
+      // A card can be opened the moment it is added, before it is saved.
+      await queue.whenCardCreated(cardId);
       const url = shareToken ? `/api/share/${shareToken}/cards/${cardId}` : `/api/cards/${cardId}`;
       const details = await fetchJson<CardDetails>(url, { cache: "no-store" });
       if (request !== latest.current) return;
@@ -46,7 +48,7 @@ export function useCardDetails(cardId: string) {
         current.status === "ready" ? current : { status: "error", error: (error as Error).message },
       );
     }
-  }, [cardId, shareToken, store]);
+  }, [cardId, queue, shareToken, store]);
 
   useEffect(() => {
     void load();

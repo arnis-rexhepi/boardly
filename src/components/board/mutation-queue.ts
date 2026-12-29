@@ -141,6 +141,23 @@ export class MutationQueue {
     void this.drain();
   }
 
+  /**
+   * Resolves once a new card has reached the server (at once for cards that already did).
+   * Until then the server doesn't know the card and would answer "not found".
+   */
+  whenCardCreated(cardId: string): Promise<void> {
+    const isWaiting = () =>
+      this.items.some(({ command }) => command.type === "createCard" && command.input.id === cardId);
+    if (!isWaiting()) return Promise.resolve();
+    return new Promise((resolve) => {
+      const unsubscribe = this.subscribe(() => {
+        if (isWaiting()) return;
+        unsubscribe();
+        resolve();
+      });
+    });
+  }
+
   setOnline(online: boolean) {
     if (online && this.offline) {
       this.offline = false;
