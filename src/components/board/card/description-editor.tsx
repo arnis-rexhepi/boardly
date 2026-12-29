@@ -72,8 +72,9 @@ function CollaborativeDescription({ cardId, editable, onChange }: DescriptionPro
       },
     },
     onUpdate: ({ transaction }) => {
-      // Only edits typed here count, not ones arriving from other people.
-      if (!transaction.getMeta("y-sync$")) {
+      // Only edits typed here count: not ones arriving from other people, and not
+      // the update the editor reports when it only switches to read-only or back.
+      if (transaction.docChanged && !transaction.getMeta("y-sync$")) {
         onChange();
         setPresence({ editingCardId: cardId });
         clearTimeout(typingTimer.current);
