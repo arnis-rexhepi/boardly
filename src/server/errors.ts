@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import type { ActionResult } from "@/lib/types";
 
-export type ErrorCode = "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "INVALID" | "CONFLICT";
+export type ErrorCode = "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "INVALID" | "CONFLICT" | "TOO_MANY";
 
 /** An expected failure that should be shown to the user, not logged as a crash. */
 export class AppError extends Error {

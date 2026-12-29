@@ -1,9 +1,10 @@
 import "server-only";
-import { auth, clerkClient, currentUser } from "@clerk/nextjs/server";
+import { auth, clerkClient } from "@clerk/nextjs/server";
 import type { Organization, User } from "@clerk/nextjs/server";
 import { and, eq, notInArray } from "drizzle-orm";
 import { cache } from "react";
 import { can, resolveRole, type Action, type Role } from "@/lib/permissions";
+import { actingUserId } from "./acting-user";
 import { db } from "./db";
 import { boards, invitations, memberships, users, workspaces, type UserRow } from "./db/schema";
 import { AppError, forbidden, notFound } from "./errors";
@@ -96,24 +97,23 @@ export async function syncOneMembership(workspaceId: string, user: Pick<UserRow,
   return role;
 }
 
-/**
- * The signed-in user, or null. Cached per request so many components can ask
- * without repeating the work.
- */
-export const getCurrentUser = cache(async (): Promise<UserRow | null> => {
-  const { userId } = await auth();
-  if (!userId) return null;
-
+// Cached per request so many components can ask without repeating the work.
+const loadUser = cache(async (userId: string): Promise<UserRow> => {
   const [row] = await db.select().from(users).where(eq(users.id, userId));
   if (row) return row;
 
   // First visit: copy the profile from Clerk and pull in their workspaces.
-  const clerkUser = await currentUser();
-  if (!clerkUser) return null;
-  const created = await upsertUserFromClerk(clerkUser);
+  const client = await clerkClient();
+  const created = await upsertUserFromClerk(await client.users.getUser(userId));
   await syncMembershipsFromClerk(userId, { force: true });
   return created;
 });
+
+/** The person this request belongs to, or null: whoever an AI agent is acting for, else whoever is signed in. */
+export async function getCurrentUser(): Promise<UserRow | null> {
+  const userId = actingUserId() ?? (await auth()).userId;
+  return userId ? loadUser(userId) : null;
+}
 
 /** Like getCurrentUser, but throws when nobody is signed in. Use in actions and route handlers. */
 export async function requireUser(): Promise<UserRow> {

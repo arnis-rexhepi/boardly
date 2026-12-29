@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, count, desc, eq, inArray, isNull, max, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNull, max, ne, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { sortByPosition } from "@/lib/ordering";
 import type {
   ActivityDto,
@@ -10,6 +11,7 @@ import type {
   LabelDto,
   ListDto,
   Member,
+  NotificationDto,
 } from "@/lib/types";
 import type { Role } from "@/lib/permissions";
 import { db, type Tx } from "./db";
@@ -27,6 +29,7 @@ import {
   labels,
   lists,
   memberships,
+  notifications,
   users,
   workspaces,
   type BoardRow,
@@ -299,12 +302,12 @@ export async function loadCardDetails(cardId: string): Promise<CardDetails | nul
   };
 }
 
-/** Most recent activity across a board, for the board's history panel. */
-export async function loadBoardActivity(boardId: string, limit = 80): Promise<ActivityDto[]> {
+/** Most recent activity across a board, optionally only what happened after `since`. */
+export async function loadBoardActivity(boardId: string, limit = 80, since?: Date): Promise<ActivityDto[]> {
   const rows = await db
     .select()
     .from(activities)
-    .where(eq(activities.boardId, boardId))
+    .where(and(eq(activities.boardId, boardId), since && gte(activities.createdAt, since)))
     .orderBy(desc(activities.createdAt))
     .limit(limit);
   return rows.map(toActivityDto);
@@ -384,4 +387,78 @@ export async function loadWorkspaceBoards(workspaceId: string): Promise<BoardTil
       };
     })
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+/** Someone's latest notifications and how many are unread. */
+export async function loadNotifications(userId: string): Promise<{ items: NotificationDto[]; unread: number }> {
+  const actor = alias(users, "actor");
+  const [rows, [{ unread }]] = await Promise.all([
+    db
+      .select({ n: notifications, actorId: actor.id, actorName: actor.name, actorImage: actor.imageUrl })
+      .from(notifications)
+      .leftJoin(actor, eq(actor.id, notifications.actorId))
+      .where(eq(notifications.userId, userId))
+      .orderBy(desc(notifications.createdAt))
+      .limit(50),
+    db
+      .select({ unread: sql<number>`count(*)::int` })
+      .from(notifications)
+      .where(and(eq(notifications.userId, userId), isNull(notifications.readAt))),
+  ]);
+
+  return {
+    unread,
+    items: rows.map(({ n, actorId, actorName, actorImage }) => ({
+      id: n.id,
+      type: n.type,
+      actor: actorId && actorName ? { id: actorId, name: actorName, imageUrl: actorImage } : null,
+      boardId: n.boardId,
+      cardId: n.cardId,
+      data: n.data,
+      readAt: n.readAt?.toISOString() ?? null,
+      createdAt: n.createdAt.toISOString(),
+    })),
+  };
+}
+
+/** Cards assigned to someone on boards they can still open, earliest due date first. */
+export async function loadAssignedCards(userId: string) {
+  return db
+    .select({
+      id: cards.id,
+      title: cards.title,
+      dueAt: cards.dueAt,
+      dueCompletedAt: cards.dueCompletedAt,
+      listTitle: lists.title,
+      boardId: boards.id,
+      boardTitle: boards.title,
+      workspaceName: workspaces.name,
+    })
+    .from(cardAssignees)
+    .innerJoin(cards, eq(cards.id, cardAssignees.cardId))
+    .innerJoin(lists, eq(lists.id, cards.listId))
+    .innerJoin(boards, eq(boards.id, cards.boardId))
+    .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
+    // Guests can't be assigned, so leftover assignments from before someone became one don't count.
+    .innerJoin(
+      memberships,
+      and(eq(memberships.workspaceId, boards.workspaceId), eq(memberships.userId, userId), ne(memberships.role, "guest")),
+    )
+    .where(
+      and(
+        eq(cardAssignees.userId, userId),
+        isNull(cards.archivedAt),
+        isNull(lists.archivedAt),
+        isNull(boards.archivedAt),
+      ),
+    )
+    .orderBy(sql`${cards.dueAt} asc nulls last`)
+    .limit(200);
+}
+
+/** Names of these people, also when they have left the workspace. */
+export async function loadUserNames(userIds: string[]): Promise<Map<string, string>> {
+  if (userIds.length === 0) return new Map();
+  const rows = await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds));
+  return new Map(rows.map((r) => [r.id, r.name]));
 }

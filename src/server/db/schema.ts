@@ -55,6 +55,16 @@ export const users = pgTable("users", {
   ...timestamps,
 });
 
+/** How much a person's AI agents did in their latest minute of use. One row per person, so it never grows. */
+export const agentUsage = pgTable("agent_usage", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  minute: timestamp("minute", { withTimezone: true }).notNull(),
+  requests: integer("requests").notNull(),
+  changes: integer("changes").notNull(),
+});
+
 /** A team. Maps one to one to a Clerk organization; the id is Clerk's org id. */
 export const workspaces = pgTable("workspaces", {
   id: text("id").primaryKey(),

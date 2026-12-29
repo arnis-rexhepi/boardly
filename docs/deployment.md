@@ -9,7 +9,7 @@ You need:
 
 Liveblocks, UploadThing, Resend and Inngest are optional, as they are locally.
 
-**Only want a demo?** You don't need a domain. Skip step 2, use your Clerk development keys and the free `your-project.vercel.app` address, and leave the optional parts out. Clerk allows up to 100 users this way, and it is not meant for real use.
+**Only want a demo?** You don't need a domain. Skip step 2, use your Clerk development keys and the free `your-project.vercel.app` address, and leave the optional parts out. Clerk allows up to 100 users this way, and it is not meant for real use. Turn off **Test mode** in Clerk's instance settings first: while it is on, anyone can sign in to an account with a `+clerk_test` address by using a publicly known code.
 
 ## 1. Create the database
 
@@ -27,6 +27,7 @@ Run this again whenever an update adds a file to the `drizzle/` folder.
 1. In the Clerk dashboard, create a **production** instance and add the DNS records it shows to your domain.
 2. Make sure **Organizations** and **Require first and last name** are on there too.
 3. To offer Google sign-in, add your own Google credentials. The shared ones only work during development.
+4. To let AI agents connect, repeat the [Clerk settings for agents](../README.md#connect-your-ai-agent). They are not copied from development.
 
 ## 3. Deploy to Vercel
 
@@ -70,4 +71,5 @@ Install [Inngest's Vercel integration](https://www.inngest.com/docs/deploy/verce
 - [ ] Invite someone, and check that the email arrives and the link works.
 - [ ] Attach a file to a card.
 - [ ] Give a card a due date for tomorrow, and check that the reminder arrives.
+- [ ] If you allow AI agents, connect one to `https://your-domain/mcp` and ask it to list your boards.
 - [ ] Turn on a public link, open it in a private window, then turn it off again.

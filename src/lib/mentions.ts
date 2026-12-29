@@ -37,3 +37,23 @@ export function splitMentions(body: string): CommentSegment[] {
 export function mentionsToPlainText(body: string): string {
   return body.replace(MENTION_PATTERN, (_, name: string) => `@${name}`);
 }
+
+/**
+ * Mentions these people in a plain-text comment. Where the text already says
+ * "@Jane Smith", that becomes the mention; anyone else is added at the start.
+ */
+export function addMentions(text: string, people: { id: string; name: string }[]): string {
+  // Longest name first, so "@Jane Smith" isn't taken for "@Jane".
+  const byLength = [...people].sort((a, b) => b.name.length - a.name.length);
+  const tokens = byLength.map((person) => mentionToken(person.name, person.id));
+  const missing: string[] = [];
+  let body = text.replaceAll("\u0000", "");
+  byLength.forEach((person, index) => {
+    // A stand-in keeps a shorter name from matching inside a mention that was just added.
+    const found = body.includes(`@${person.name}`);
+    if (found) body = body.replaceAll(`@${person.name}`, `\u0000${index}\u0000`);
+    else missing.push(tokens[index]);
+  });
+  body = body.replace(/\u0000(\d+)\u0000/g, (_, index: string) => tokens[Number(index)]);
+  return [...missing, body].join(" ");
+}
