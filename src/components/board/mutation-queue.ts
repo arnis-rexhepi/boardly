@@ -15,6 +15,8 @@ type Options = {
   /** Writes the server's answer into the state. */
   settle: (state: BoardState, command: Command, data: unknown) => BoardState;
   onRejected: (command: Command, error: string) => void;
+  /** Called once when the server keeps answering that nobody is signed in. The changes stay queued. */
+  onSignedOut: () => void;
   /** Called after queued changes were delivered following a period offline. */
   onBackOnline: () => void;
 };
@@ -65,6 +67,7 @@ const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
  * - Order matters: two quick moves of the same card must reach the server in sequence.
  * - It doubles as an offline outbox: when the network drops, changes stay queued
  *   (and are saved in localStorage) and are sent once the connection is back.
+ * - A lapsed sign-in is treated the same way: the change waits instead of being lost.
  * - Every command is idempotent (ids are chosen by the client, toggles say "on"
  *   or "off" instead of "flip"), so sending one twice after a flaky connection is harmless.
  */
@@ -75,6 +78,7 @@ export class MutationQueue {
   private offline = false;
   private wasOffline = false;
   private retryCount = 0;
+  private signedOutAnswers = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private listeners = new Set<() => void>();
   private status: QueueStatus = { pending: 0, offline: false };
@@ -207,6 +211,16 @@ export class MutationQueue {
           this.offline = false;
           this.retryCount = 0;
         }
+        if (!result.ok && result.code === "UNAUTHENTICATED") {
+          // Often just a gap while the sign-in renews itself, so try again before saying anything.
+          this.signedOutAnswers += 1;
+          if (this.signedOutAnswers === 2) this.options.onSignedOut();
+          this.emit();
+          this.scheduleRetry();
+          return;
+        }
+        this.signedOutAnswers = 0;
+        this.retryCount = 0;
         this.items.shift();
         this.persist();
         const keys = commandKeys(item.command);

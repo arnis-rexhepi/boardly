@@ -134,6 +134,13 @@ export function BoardProvider({
           toast.error(error);
           void resync();
         },
+        onSignedOut: () => {
+          toast.error("You're signed out. Your latest changes will be saved when you sign in again.", {
+            duration: 10_000,
+            // Reloading leads to the sign-in page, and back here afterwards.
+            action: { label: "Sign in", onClick: () => window.location.reload() },
+          });
+        },
         onBackOnline: () => {
           toast.success("Back online. Your changes are saved.");
           void resync();

@@ -17,6 +17,7 @@ function setup(send: (command: Command) => Promise<ActionResult<unknown>>) {
     ),
   );
   const rejected = vi.fn();
+  const signedOut = vi.fn();
   const queue = new MutationQueue({
     storageKey: "test",
     store,
@@ -24,6 +25,7 @@ function setup(send: (command: Command) => Promise<ActionResult<unknown>>) {
     // Tests that don't care about the server's answer reply with null.
     settle: (state, command, data) => (data ? settleCommand(state, command, data) : state),
     onRejected: rejected,
+    onSignedOut: signedOut,
     onBackOnline: vi.fn(),
   });
   // What the board does on every change: queue it, then show it right away.
@@ -31,7 +33,7 @@ function setup(send: (command: Command) => Promise<ActionResult<unknown>>) {
     queue.enqueue(command, store.getState());
     store.update((s) => applyOptimistic(s, command));
   };
-  return { store, queue, dispatch, rejected };
+  return { store, queue, dispatch, rejected, signedOut };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -84,6 +86,28 @@ describe("mutation queue", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(queue.getStatus()).toEqual({ pending: 0, offline: false });
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a change when the sign-in has lapsed, and sends it once it is back", async () => {
+    vi.useFakeTimers();
+    let signedIn = false;
+    const { store, queue, dispatch, rejected, signedOut } = setup(async () =>
+      signedIn ? { ok: true, data: null } : { ok: false, error: "Please sign in again.", code: "UNAUTHENTICATED" },
+    );
+
+    dispatch({ type: "renameList", input: { listId: "todo", title: "Backlog" } });
+    await vi.advanceTimersByTimeAsync(0);
+    // A single such answer is often just a gap while the sign-in renews itself.
+    expect(signedOut).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(signedOut).toHaveBeenCalledTimes(1);
+    expect(store.getState().lists.todo.title).toBe("Backlog");
+    expect(queue.getStatus().pending).toBe(1);
+
+    signedIn = true;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(queue.getStatus().pending).toBe(0);
+    expect(rejected).not.toHaveBeenCalled();
   });
 
   it("tells when a new card is saved, so its details can be loaded", async () => {

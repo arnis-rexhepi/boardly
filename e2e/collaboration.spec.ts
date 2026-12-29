@@ -131,7 +131,7 @@ test.describe("working together on a board", () => {
     await expect(a.getByText(/You're offline/)).toBeVisible();
 
     await a.context().setOffline(false);
-    await expect(a.getByText(/You're offline/)).toBeHidden({ timeout: 15_000 });
+    await expect(a.getByText("Back online. Your changes are saved.")).toBeVisible({ timeout: 15_000 });
     await a.reload();
     await expect(list(a, "Done").getByRole("button", { name: "Written offline" })).toBeVisible();
   });

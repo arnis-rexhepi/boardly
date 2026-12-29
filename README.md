@@ -130,7 +130,7 @@ Every change is a small command, such as `moveCard`. The browser applies it righ
 Updates can arrive late or twice. Each one carries the full record and the time it was changed, and the browser **ignores anything older than what it has**. While your own change is on its way, updates for that same card wait. Otherwise the card you just dropped could jump back for a moment.
 
 ### 4. Working offline
-The same queue is saved in the browser, so changes survive a lost connection. Sending one twice is harmless, because the browser chooses the ids and commands say "checked" or "unchecked", never "flip it". Once back online, the queue is sent and the board is loaded again to catch up. Descriptions use Yjs, which merges text that several people wrote at the same time.
+The same queue is saved in the browser, so changes survive a lost connection or a sign-in that has run out. Sending one twice is harmless, because the browser chooses the ids and commands say "checked" or "unchecked", never "flip it". Once back online, the queue is sent and the board is loaded again to catch up. Descriptions use Yjs, which merges text that several people wrote at the same time.
 
 ### 5. Searching text that lives somewhere else
 Descriptions are written in Liveblocks, but search runs in Postgres. When a description changes, Liveblocks calls the app (a webhook), which saves the plain text in Postgres. Closing a card does the same, so search also works locally, where webhooks can't reach you.
