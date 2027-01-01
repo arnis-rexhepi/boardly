@@ -1,14 +1,22 @@
 "use client";
 
-import { LiveblocksProvider, RoomProvider, useEventListener, useOthers, useStatus, useUpdateMyPresence } from "@liveblocks/react";
+import {
+  LiveblocksProvider,
+  RoomProvider,
+  shallow,
+  useEventListener,
+  useOthersMapped,
+  useStatus,
+  useUpdateMyPresence,
+} from "@liveblocks/react";
 import { LiveMap, type LiveObject } from "@liveblocks/client";
 import { createContext, use, useEffect, useMemo, useRef } from "react";
-import { createId } from "@/lib/ids";
+import { createId, ID_PATTERN } from "@/lib/ids";
 import { boardRoomId, whiteboardRoomId } from "@/lib/rooms";
 import type { Note } from "@/liveblocks.config";
 import { useBoardContext } from "./board-provider";
 
-export type PresentUser = { connectionId: number; id: string; name: string; avatar?: string; color: string };
+type PresentUser = { id: string; name: string; imageUrl?: string; color: string };
 
 type PresenceValue = {
   enabled: boolean;
@@ -37,47 +45,20 @@ export function usePresence() {
   return use(PresenceContext);
 }
 
-export const INITIAL_PRESENCE: Liveblocks["Presence"] = {
+const INITIAL_PRESENCE: Liveblocks["Presence"] = {
   cursor: null,
   openCardId: null,
   editingCardId: null,
   selectedNoteId: null,
 };
 
-type OtherEntry = {
-  connectionId: number;
-  id: string;
-  name: string;
-  avatar?: string;
-  color: string;
-  openCardId: string | null;
-  editingCardId: string | null;
-};
-
-/** Compares two lists of people field by field, so cursor-only changes don't re-render the board. */
-function sameEntries(a: OtherEntry[], b: OtherEntry[]): boolean {
-  return (
-    a.length === b.length &&
-    a.every((x, i) => {
-      const y = b[i];
-      return (
-        x.connectionId === y.connectionId &&
-        x.name === y.name &&
-        x.avatar === y.avatar &&
-        x.openCardId === y.openCardId &&
-        x.editingCardId === y.editingCardId
-      );
-    })
-  );
-}
-
-export const emptyStorage = () => ({ notes: new LiveMap<string, LiveObject<Note>>() });
+const emptyStorage = () => ({ notes: new LiveMap<string, LiveObject<Note>>() });
 
 /** A random id per browser for anonymous viewers of public boards (so Liveblocks can tell them apart). */
 export function visitorId(): string {
   const key = "boardly:visitor";
   let id = localStorage.getItem(key);
-  if (!id || !/^[0-9A-Za-z]{16}$/.test(id)) {
+  if (!id || !ID_PATTERN.test(id)) {
     id = createId();
     localStorage.setItem(key, id);
   }
@@ -85,7 +66,7 @@ export function visitorId(): string {
 }
 
 /** Connects to Liveblocks with our own auth endpoint, which decides read or write access. */
-export function RealtimeClient({ shareToken, children }: { shareToken: string | null; children: React.ReactNode }) {
+function RealtimeClient({ shareToken, children }: { shareToken: string | null; children: React.ReactNode }) {
   return (
     <LiveblocksProvider
       throttle={40}
@@ -159,36 +140,35 @@ function PresenceBridge({ children }: { children: React.ReactNode }) {
   }, [status, resync, queue]);
 
   // Only re-render when what people look at changes, not on every cursor move.
-  const others = useOthers(
-    (list) =>
-      list.map((o): OtherEntry => ({
-        connectionId: o.connectionId,
-        id: o.id,
-        name: o.info.name,
-        avatar: o.info.avatar,
-        color: o.info.color,
-        openCardId: o.presence.openCardId,
-        editingCardId: o.presence.editingCardId,
-      })),
-    sameEntries,
+  const others = useOthersMapped(
+    (o) => ({
+      id: o.id,
+      name: o.info.name,
+      imageUrl: o.info.avatar,
+      color: o.info.color,
+      openCardId: o.presence.openCardId,
+      editingCardId: o.presence.editingCardId,
+    }),
+    shallow,
   );
 
   const value = useMemo<PresenceValue>(() => {
     const viewersByCard = new Map<string, PresentUser[]>();
     const editorsByCard = new Map<string, PresentUser[]>();
-    const unique = new Map<string, PresentUser>();
-    for (const o of others) {
-      const user = { connectionId: o.connectionId, id: o.id, name: o.name, avatar: o.avatar, color: o.color };
-      // The same person in two tabs shows up once.
-      if (!unique.has(o.id)) unique.set(o.id, user);
-      if (o.openCardId) viewersByCard.set(o.openCardId, [...(viewersByCard.get(o.openCardId) ?? []), user]);
-      if (o.editingCardId) editorsByCard.set(o.editingCardId, [...(editorsByCard.get(o.editingCardId) ?? []), user]);
+    const everyone = new Map<string, PresentUser>();
+    // The same person in two tabs shows up once.
+    const addTo = (people: PresentUser[] = [], user: PresentUser) =>
+      people.some((p) => p.id === user.id) ? people : [...people, user];
+    for (const [, { openCardId, editingCardId, ...user }] of others) {
+      everyone.set(user.id, user);
+      if (openCardId) viewersByCard.set(openCardId, addTo(viewersByCard.get(openCardId), user));
+      if (editingCardId) editorsByCard.set(editingCardId, addTo(editorsByCard.get(editingCardId), user));
     }
     return {
       enabled: true,
       viewersByCard,
       editorsByCard,
-      others: [...unique.values()],
+      others: [...everyone.values()],
       setPresence: updateMyPresence,
       connection: status,
     };

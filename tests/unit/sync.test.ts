@@ -66,6 +66,38 @@ describe("mutation queue", () => {
     expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ type: "moveCard" }), "Not allowed");
   });
 
+  it("doesn't flash back to an earlier change when the same thing is changed twice", async () => {
+    const answers: ((title: string) => void)[] = [];
+    const { store, dispatch } = setup(
+      () =>
+        new Promise((resolve) =>
+          answers.push((title) => resolve({ ok: true, data: list({ id: "todo", position: p0, title, updatedAt: later }) })),
+        ),
+    );
+    const title = () => store.getState().lists.todo.title;
+
+    dispatch({ type: "renameList", input: { listId: "todo", title: "First" } });
+    dispatch({ type: "renameList", input: { listId: "todo", title: "Second" } });
+    answers[0]("First");
+    await flush();
+    expect(title()).toBe("Second");
+    answers[1]("Second");
+    await flush();
+    expect(title()).toBe("Second");
+  });
+
+  it("keeps a later change when the server refuses an earlier one", async () => {
+    const { store, dispatch } = setup(async (command) =>
+      command.type === "moveCard"
+        ? { ok: false, error: "Not allowed", code: "FORBIDDEN" }
+        : { ok: true, data: null },
+    );
+    dispatch({ type: "moveCard", input: { cardId: "a", toListId: "done", afterCardId: null } });
+    dispatch({ type: "updateCard", input: { cardId: "a", title: "New title" } });
+    await flush();
+    expect(store.getState().cards.a).toMatchObject({ listId: "todo", title: "New title" });
+  });
+
   it("keeps changes while offline and sends them when back online", async () => {
     vi.useFakeTimers();
     let online = false;

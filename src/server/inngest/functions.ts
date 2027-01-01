@@ -10,7 +10,7 @@ import { inngest } from "./client";
 const notificationEvent = z.object({ notificationIds: z.array(z.string()).max(500) });
 
 /** Sends the emails for notifications created by an action (mentions, assignments). */
-export const sendNotificationEmails = inngest.createFunction(
+const sendNotificationEmails = inngest.createFunction(
   {
     id: "send-notification-emails",
     retries: 4,
@@ -30,7 +30,7 @@ const REMIND_WITHIN_MS = 24 * 60 * 60 * 1000;
  * reminded about yet, and notifies their assignees (or the card's creator when
  * nobody is assigned). People who left the workspace aren't reminded.
  */
-export const dueDateReminders = inngest.createFunction(
+const dueDateReminders = inngest.createFunction(
   { id: "due-date-reminders", triggers: [{ cron: "*/15 * * * *" }] },
   async ({ step }) => {
     const ids = await step.run("create-reminders", async () => {
@@ -95,4 +95,5 @@ export const dueDateReminders = inngest.createFunction(
   },
 );
 
+/** Every background job, for the Inngest endpoint. */
 export const functions = [sendNotificationEmails, dueDateReminders];

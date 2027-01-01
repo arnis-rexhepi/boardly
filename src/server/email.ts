@@ -41,8 +41,8 @@ export async function deliverNotificationEmails(notificationIds: string[]) {
           : undefined,
       boardTitle: data.boardTitle ?? "Board",
       cardTitle: data.cardTitle ?? "Card",
-      url,
-      settingsUrl: `${env.NEXT_PUBLIC_APP_URL}/inbox`,
+      cardUrl: url,
+      appUrl: env.NEXT_PUBLIC_APP_URL,
     });
 
     if (!services.email || !resend) {

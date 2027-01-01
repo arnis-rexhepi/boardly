@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { LIMITS } from "@/lib/constants";
-import { createId, ID_PATTERN } from "@/lib/ids";
+import { createId } from "@/lib/ids";
 import { addMentions } from "@/lib/mentions";
 import { sortByPosition } from "@/lib/ordering";
 import { TEMPLATE_KEYS, TEMPLATES } from "@/lib/templates";
@@ -12,6 +12,7 @@ import {
   createChecklistInput,
   createChecklistItemInput,
   createListInput,
+  id,
   updateCardInput,
   updateChecklistItemInput,
 } from "@/lib/validation";
@@ -27,7 +28,6 @@ import { AppError } from "../errors";
 import { boardId, boardUrl, cardId, cardUrl, workspaceId } from "./read-tools";
 import { defineTool, unwrap } from "./tool";
 
-const id = z.string().regex(ID_PATTERN, "Invalid id");
 const listId = id.describe("A list's id, from get_board");
 const labelIds = z.array(id).max(20).describe("Label ids, from get_board");
 const userIds = z.array(z.string().min(1)).max(20).describe("People's ids, from get_board or list_members");

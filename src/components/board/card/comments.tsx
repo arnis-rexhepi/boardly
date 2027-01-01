@@ -1,7 +1,8 @@
 "use client";
 
 import { MoreHorizontalIcon, SmilePlusIcon } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { RelativeTime } from "@/components/shared/relative-time";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
@@ -10,48 +11,60 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { LIMITS, REACTION_EMOJIS } from "@/lib/constants";
 import { createId } from "@/lib/ids";
 import { mentionToken, splitMentions } from "@/lib/mentions";
-import type { CommentDto, Member } from "@/lib/types";
+import type { CardDetails, CommentDto, Member } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { createComment, deleteComment, editComment, toggleReaction } from "@/server/actions/comments";
+import { useBoard, useFindPerson } from "../board-provider";
 import type { CardDetailsApi } from "./use-card-details";
 
-type Me = { id: string; role: string } | null;
+/** The box above the comments, for writing a new one. */
+export function CommentComposer({ cardId, api }: { cardId: string; api: CardDetailsApi }) {
+  const me = useBoard((s) => s.me);
+  const findPerson = useFindPerson();
+
+  const add = (body: string) => {
+    const id = createId();
+    const createdAt = new Date().toISOString();
+    void api.run(createComment, { cardId, id, body }, (d) => ({
+      ...d,
+      comments: [{ id, authorId: me?.id ?? null, body, createdAt, editedAt: null, reactions: [] }, ...d.comments],
+    }));
+  };
+
+  return (
+    <div className="flex gap-3">
+      <UserAvatar user={findPerson(me?.id)} size="sm" className="mt-1" />
+      <CommentBox submitLabel="Comment" onSubmit={add} />
+    </div>
+  );
+}
 
 /**
- * The comment box. Typing "@" opens a member picker; picked names show as
- * "@Name" while typing and are turned into `@[Name](userId)` tokens on send,
- * so the server knows exactly who was mentioned.
+ * Where a comment is written or edited. Typing "@" opens a member picker; picked names show as
+ * "@Name" while typing and are turned into `@[Name](userId)` tokens on send, so the server knows
+ * exactly who was mentioned.
  */
-export function CommentComposer({
-  cardId,
-  members,
-  me,
-  api,
+function CommentBox({
   initial = "",
-  onDone,
-  commentId,
+  submitLabel,
+  onSubmit,
+  onCancel,
 }: {
-  cardId: string;
-  members: Member[];
-  me: Me;
-  api: CardDetailsApi;
   initial?: string;
-  onDone?: () => void;
-  /** Set when editing an existing comment. */
-  commentId?: string;
+  submitLabel: string;
+  onSubmit: (body: string) => void;
+  /** Set when editing. A new comment's box empties and folds up instead. */
+  onCancel?: () => void;
 }) {
+  const members = useBoard((s) => s.members);
   const [{ text, picked }, setDraft] = useState(() => fromStored(initial));
   const [query, setQuery] = useState<string | null>(null);
   const [highlight, setHighlight] = useState(0);
-  const [focused, setFocused] = useState(Boolean(commentId));
+  const [open, setOpen] = useState(Boolean(onCancel));
   const textarea = useRef<HTMLTextAreaElement>(null);
-  const author = members.find((m) => m.id === me?.id);
 
-  const matches = useMemo(() => {
-    if (query === null) return [];
-    const q = query.toLowerCase();
-    return members.filter((m) => m.name.toLowerCase().includes(q)).slice(0, 6);
-  }, [members, query]);
+  const matches =
+    query === null ? [] : members.filter((m) => m.name.toLowerCase().includes(query.toLowerCase())).slice(0, 6);
 
   const updateQuery = (value: string, caret: number) => {
     // An "@" at the start or after a space, followed by letters up to the caret.
@@ -65,138 +78,115 @@ export function CommentComposer({
     if (!el) return;
     const caret = el.selectionStart;
     const before = text.slice(0, caret).replace(/@[\p{L}\p{N}._-]*$/u, `@${member.name} `);
-    const next = before + text.slice(caret);
-    setDraft({ text: next, picked: { ...picked, [member.name]: member.id } });
-    setQuery(null);
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(before.length, before.length);
+    // Shown at once, so the cursor is already behind the name when the next letter is typed.
+    flushSync(() => {
+      setDraft({ text: before + text.slice(caret), picked: { ...picked, [member.name]: member.id } });
+      setQuery(null);
     });
+    el.setSelectionRange(before.length, before.length);
   };
 
-  const submit = async () => {
-    const body = toStored(text, picked).trim();
-    if (!body) return;
-    if (commentId) {
-      onDone?.();
-      await api.run(editComment, { commentId, body }, (d) => ({
-        ...d,
-        comments: d.comments.map((c) => (c.id === commentId ? { ...c, body, editedAt: new Date().toISOString() } : c)),
-      }));
-      return;
-    }
-    const id = createId();
+  const reset = () => {
     setDraft({ text: "", picked: {} });
-    setFocused(false);
+    setOpen(false);
     // Leave the box, so clicking it again opens it with its buttons.
     textarea.current?.blur();
-    await api.run(createComment, { cardId, id, body }, (d) => ({
-      ...d,
-      comments: [
-        { id, authorId: me?.id ?? null, body, createdAt: new Date().toISOString(), editedAt: null, reactions: [] },
-        ...d.comments,
-      ],
-    }));
+  };
+
+  const submit = () => {
+    const body = toStored(text, picked).trim();
+    if (!body) return;
+    onSubmit(body);
+    if (!onCancel) reset();
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (matches.length > 0) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        setHighlight((h) => (h + (e.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length);
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        pick(matches[highlight]);
+        return;
+      }
+    }
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      if (query !== null) setQuery(null);
+      else if (onCancel) onCancel();
+      else textarea.current?.blur();
+    }
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      submit();
+    }
   };
 
   return (
-    <div className="flex gap-3">
-      {commentId ? null : <UserAvatar user={author ?? { name: "You", imageUrl: null, id: me?.id ?? "me" }} size="sm" className="mt-1" />}
-      <div className="relative min-w-0 flex-1">
-        <div className={cn("rounded-lg border bg-card transition-shadow", focused && "ring-2 ring-ring/40")}>
-          <textarea
-            ref={textarea}
-            autoFocus={Boolean(commentId)}
-            value={text}
-            rows={focused ? 3 : 1}
-            maxLength={LIMITS.comment}
-            placeholder="Write a comment… Use @ to mention someone"
-            aria-label="Comment"
-            onFocus={() => setFocused(true)}
-            onChange={(e) => {
-              setDraft({ text: e.target.value, picked });
-              updateQuery(e.target.value, e.target.selectionStart);
-            }}
-            onKeyDown={(e) => {
-              if (query !== null && matches.length > 0) {
-                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                  e.preventDefault();
-                  setHighlight((h) => (h + (e.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length);
-                  return;
-                }
-                if (e.key === "Enter" || e.key === "Tab") {
-                  e.preventDefault();
-                  pick(matches[highlight]);
-                  return;
-                }
-              }
-              if (e.key === "Escape") {
-                e.stopPropagation();
-                if (query !== null) setQuery(null);
-                else if (commentId) onDone?.();
-                else textarea.current?.blur();
-              }
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                e.preventDefault();
-                void submit();
-              }
-            }}
-            className="block w-full resize-none bg-transparent px-3 py-2 text-sm outline-none"
-          />
-          {focused ? (
-            <div className="flex items-center justify-between gap-2 border-t px-2 py-1.5">
-              <span className="hidden text-xs text-muted-foreground sm:inline">⌘ + Enter to send</span>
-              <div className="ml-auto flex gap-1">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    if (commentId) onDone?.();
-                    else {
-                      setDraft({ text: "", picked: {} });
-                      setFocused(false);
-                    }
-                  }}
-                >
-                  Cancel
-                </Button>
-                <Button size="sm" onClick={() => void submit()} disabled={!text.trim()}>
-                  {commentId ? "Save" : "Comment"}
-                </Button>
-              </div>
+    <div className="relative min-w-0 flex-1">
+      <div className={cn("rounded-lg border bg-card transition-shadow", open && "ring-2 ring-ring/40")}>
+        <textarea
+          ref={textarea}
+          autoFocus={Boolean(onCancel)}
+          value={text}
+          rows={open ? 3 : 1}
+          maxLength={LIMITS.comment}
+          placeholder="Write a comment… Use @ to mention someone"
+          aria-label="Comment"
+          onFocus={() => setOpen(true)}
+          onChange={(e) => {
+            setDraft({ text: e.target.value, picked });
+            updateQuery(e.target.value, e.target.selectionStart);
+          }}
+          onKeyDown={onKeyDown}
+          className="block w-full resize-none bg-transparent px-3 py-2 text-sm outline-none"
+        />
+        {open ? (
+          <div className="flex items-center justify-between gap-2 border-t px-2 py-1.5">
+            <span className="hidden text-xs text-muted-foreground sm:inline">⌘ + Enter to send</span>
+            <div className="ml-auto flex gap-1">
+              <Button size="sm" variant="ghost" onClick={onCancel ?? reset}>
+                Cancel
+              </Button>
+              <Button size="sm" onClick={submit} disabled={!text.trim()}>
+                {submitLabel}
+              </Button>
             </div>
-          ) : null}
-        </div>
-
-        {query !== null && matches.length > 0 ? (
-          <ul
-            role="listbox"
-            aria-label="Mention someone"
-            // Opens upwards: the box is often the last thing in the dialog, which would cut the list off.
-            className="absolute bottom-full left-0 z-50 mb-1 w-64 overflow-hidden rounded-lg border bg-popover p-1 shadow-lift"
-          >
-            {matches.map((member, index) => (
-              <li
-                key={member.id}
-                role="option"
-                aria-selected={index === highlight}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  pick(member);
-                }}
-                onMouseEnter={() => setHighlight(index)}
-                className={cn(
-                  "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm",
-                  index === highlight && "bg-accent text-accent-foreground",
-                )}
-              >
-                <UserAvatar user={member} size="sm" />
-                <span className="truncate">{member.name}</span>
-              </li>
-            ))}
-          </ul>
+          </div>
         ) : null}
       </div>
+
+      {matches.length > 0 ? (
+        <ul
+          role="listbox"
+          aria-label="Mention someone"
+          // Opens upwards: the box is often the last thing in view, which would cut the list off.
+          className="absolute bottom-full left-0 z-50 mb-1 w-64 overflow-hidden rounded-lg border bg-popover p-1 shadow-lift"
+        >
+          {matches.map((member, index) => (
+            <li
+              key={member.id}
+              role="option"
+              aria-selected={index === highlight}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                pick(member);
+              }}
+              onMouseEnter={() => setHighlight(index)}
+              className={cn(
+                "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm",
+                index === highlight && "bg-accent text-accent-foreground",
+              )}
+            >
+              <UserAvatar user={member} size="sm" />
+              <span className="truncate">{member.name}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
@@ -255,60 +245,60 @@ function CommentBody({ body, meId }: { body: string; meId: string | undefined })
 /** One comment with its reactions and actions. */
 export function CommentItem({
   comment,
-  members,
-  me,
   api,
   canComment,
 }: {
   comment: CommentDto;
-  members: Member[];
-  me: Me;
   api: CardDetailsApi;
   canComment: boolean;
 }) {
+  const me = useBoard((s) => s.me);
+  const findPerson = useFindPerson();
   const [editing, setEditing] = useState(false);
-  const author = members.find((m) => m.id === comment.authorId);
+  const author = findPerson(comment.authorId);
   const isMine = Boolean(me && comment.authorId === me.id);
   const canDelete = isMine || me?.role === "admin";
-  const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? "Someone";
 
-  const react = (emoji: string, on: boolean) => {
+  const change = (details: CardDetails, next: (comment: CommentDto) => Partial<CommentDto>): CardDetails => ({
+    ...details,
+    comments: details.comments.map((c) => (c.id === comment.id ? { ...c, ...next(c) } : c)),
+  });
+
+  const isMyReaction = (emoji: string) =>
+    Boolean(me && comment.reactions.find((r) => r.emoji === emoji)?.userIds.includes(me.id));
+
+  const toggle = (emoji: string) => {
     if (!me) return;
-    void api.run(toggleReaction, { commentId: comment.id, emoji, on }, (d) => ({
-      ...d,
-      comments: d.comments.map((c) => {
-        if (c.id !== comment.id) return c;
-        const existing = c.reactions.find((r) => r.emoji === emoji);
-        const others = c.reactions.filter((r) => r.emoji !== emoji);
-        const userIds = on ? [...(existing?.userIds ?? []), me.id] : (existing?.userIds ?? []).filter((id) => id !== me.id);
-        return { ...c, reactions: userIds.length ? [...others, { emoji, userIds }] : others };
+    const on = !isMyReaction(emoji);
+    void api.run(toggleReaction, { commentId: comment.id, emoji, on }, (d) =>
+      change(d, ({ reactions }) => {
+        const others = reactions.filter((r) => r.emoji !== emoji);
+        const people = (reactions.find((r) => r.emoji === emoji)?.userIds ?? []).filter((id) => id !== me.id);
+        const userIds = on ? [...people, me.id] : people;
+        return { reactions: userIds.length > 0 ? [...others, { emoji, userIds }] : others };
       }),
-    }));
+    );
+  };
+
+  const saveEdit = (body: string) => {
+    setEditing(false);
+    const editedAt = new Date().toISOString();
+    void api.run(editComment, { commentId: comment.id, body }, (d) => change(d, () => ({ body, editedAt })));
   };
 
   if (editing) {
-    return (
-      <CommentComposer
-        cardId=""
-        commentId={comment.id}
-        initial={comment.body}
-        members={members}
-        me={me}
-        api={api}
-        onDone={() => setEditing(false)}
-      />
-    );
+    return <CommentBox initial={comment.body} submitLabel="Save" onSubmit={saveEdit} onCancel={() => setEditing(false)} />;
   }
 
   return (
     <article className="group/comment flex gap-3">
-      <UserAvatar user={author ?? { id: comment.authorId ?? "gone", name: "Former member", imageUrl: null }} size="sm" className="mt-0.5" />
+      <UserAvatar user={author} size="sm" className="mt-0.5" />
       <div className="min-w-0 flex-1">
         <header className="flex items-baseline gap-2">
-          <span className="truncate text-sm font-semibold">{author?.name ?? "Former member"}</span>
+          <span className="truncate text-sm font-semibold">{author.name}</span>
           <RelativeTime date={comment.createdAt} className="text-xs text-muted-foreground" />
           {comment.editedAt ? <span className="text-xs text-muted-foreground">(edited)</span> : null}
-          {isMine || canDelete ? (
+          {canDelete ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -322,19 +312,17 @@ export function CommentItem({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 {isMine ? <DropdownMenuItem onSelect={() => setEditing(true)}>Edit</DropdownMenuItem> : null}
-                {canDelete ? (
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onSelect={() =>
-                      api.run(deleteComment, { commentId: comment.id }, (d) => ({
-                        ...d,
-                        comments: d.comments.filter((c) => c.id !== comment.id),
-                      }))
-                    }
-                  >
-                    Delete
-                  </DropdownMenuItem>
-                ) : null}
+                <DropdownMenuItem
+                  variant="destructive"
+                  onSelect={() =>
+                    api.run(deleteComment, { commentId: comment.id }, (d) => ({
+                      ...d,
+                      comments: d.comments.filter((c) => c.id !== comment.id),
+                    }))
+                  }
+                >
+                  Delete
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           ) : null}
@@ -346,14 +334,14 @@ export function CommentItem({
         {comment.reactions.length > 0 || canComment ? (
           <div className="mt-1.5 flex flex-wrap items-center gap-1">
             {comment.reactions.map((reaction) => {
-              const mine = Boolean(me && reaction.userIds.includes(me.id));
+              const mine = isMyReaction(reaction.emoji);
               return (
                 <button
                   key={reaction.emoji}
                   type="button"
                   disabled={!canComment}
-                  onClick={() => react(reaction.emoji, !mine)}
-                  title={reaction.userIds.map(nameOf).join(", ")}
+                  onClick={() => toggle(reaction.emoji)}
+                  title={reaction.userIds.map((id) => findPerson(id).name).join(", ")}
                   aria-pressed={mine}
                   aria-label={`${reaction.emoji} ${reaction.userIds.length}`}
                   className={cn(
@@ -379,20 +367,17 @@ export function CommentItem({
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent align="start" className="flex w-auto gap-0.5 p-1">
-                  {REACTION_EMOJIS.map((emoji) => {
-                    const mine = Boolean(me && comment.reactions.find((r) => r.emoji === emoji)?.userIds.includes(me.id));
-                    return (
-                      <button
-                        key={emoji}
-                        type="button"
-                        onClick={() => react(emoji, !mine)}
-                        className={cn("size-8 rounded-md text-base hover:bg-muted", mine && "bg-brand/12")}
-                        aria-label={`React with ${emoji}`}
-                      >
-                        {emoji}
-                      </button>
-                    );
-                  })}
+                  {REACTION_EMOJIS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => toggle(emoji)}
+                      className={cn("size-8 rounded-md text-base hover:bg-muted", isMyReaction(emoji) && "bg-brand/12")}
+                      aria-label={`React with ${emoji}`}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
                 </PopoverContent>
               </Popover>
             ) : null}

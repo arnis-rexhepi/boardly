@@ -12,6 +12,8 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+// A relative path, because Drizzle's command-line tool reads this file too.
+import { ROLES } from "../../lib/permissions";
 
 /**
  * Fractional-index keys must sort byte by byte ("a0" < "a0V" < "a1").
@@ -30,15 +32,17 @@ const tsvector = customType<{ data: string }>({
   },
 });
 
+const createdAt = timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
 const timestamps = {
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt,
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow()
     .$onUpdate(() => new Date()),
 };
 
-export const roleEnum = pgEnum("workspace_role", ["admin", "member", "guest"]);
+export const roleEnum = pgEnum("workspace_role", ROLES);
 
 export const notificationTypeEnum = pgEnum("notification_type", [
   "mention",
@@ -104,7 +108,7 @@ export const invitations = pgTable(
     email: text("email").notNull(),
     role: roleEnum("role").notNull(),
     invitedById: text("invited_by_id").references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt,
   },
   (t) => [uniqueIndex().on(t.workspaceId, t.email)],
 );
@@ -121,7 +125,7 @@ export const boards = pgTable(
     templateKey: text("template_key"),
     /** Random token for the read-only public link. Null means sharing is off. */
     shareToken: text("share_token").unique(),
-    /** Latest copy of the whiteboard notes, kept for backups and search. */
+    /** Latest copy of the whiteboard notes, kept as a backup. Nothing reads it yet. */
     whiteboardSnapshot: jsonb("whiteboard_snapshot"),
     createdById: text("created_by_id").references(() => users.id, { onDelete: "set null" }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
@@ -163,7 +167,7 @@ export const cards = pgTable(
     position: orderKey("position").notNull(),
     /** Plain-text copy of the collaborative description, used for search and emails. */
     descriptionText: text("description_text").notNull().default(""),
-    /** Rich-text copy (Tiptap JSON) of the description, used for the public read-only view. */
+    /** Rich-text copy (Tiptap JSON) of the description, kept as a backup with its formatting. */
     descriptionJson: jsonb("description_json"),
     dueAt: timestamp("due_at", { withTimezone: true }),
     dueCompletedAt: timestamp("due_completed_at", { withTimezone: true }),
@@ -270,7 +274,7 @@ export const attachments = pgTable(
     size: integer("size").notNull(),
     contentType: text("content_type").notNull(),
     uploadedById: text("uploaded_by_id").references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt,
   },
   (t) => [index().on(t.cardId)],
 );
@@ -286,7 +290,7 @@ export const comments = pgTable(
     /** Plain text. Mentions are stored inline as @[Name](userId). */
     body: text("body").notNull(),
     editedAt: timestamp("edited_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt,
   },
   (t) => [index().on(t.cardId, t.createdAt)],
 );
@@ -301,7 +305,7 @@ export const commentReactions = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     emoji: text("emoji").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt,
   },
   (t) => [primaryKey({ columns: [t.commentId, t.userId, t.emoji] })],
 );
@@ -324,7 +328,7 @@ export const notifications = pgTable(
     data: jsonb("data").$type<NotificationData>().notNull(),
     readAt: timestamp("read_at", { withTimezone: true }),
     emailedAt: timestamp("emailed_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt,
   },
   (t) => [index().on(t.userId, t.createdAt)],
 );
@@ -344,7 +348,7 @@ export const activities = pgTable(
     actorId: text("actor_id").references(() => users.id, { onDelete: "set null" }),
     type: text("type").notNull(),
     data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt,
   },
   (t) => [index().on(t.boardId, t.createdAt), index().on(t.cardId, t.createdAt)],
 );
@@ -357,9 +361,6 @@ export type NotificationData = {
 };
 
 export type UserRow = typeof users.$inferSelect;
-export type WorkspaceRow = typeof workspaces.$inferSelect;
 export type BoardRow = typeof boards.$inferSelect;
 export type ListRow = typeof lists.$inferSelect;
-export type CardRow = typeof cards.$inferSelect;
 export type LabelRow = typeof labels.$inferSelect;
-export type Role = (typeof roleEnum.enumValues)[number];

@@ -24,11 +24,11 @@ import { arrayMove, horizontalListSortingStrategy, SortableContext, sortableKeyb
 import { useCallback, useId, useRef, useState } from "react";
 import { matchesFilters } from "@/lib/filters";
 import { neighbourAbove } from "@/lib/ordering";
-import { cardsByList, orderedLists, type BoardState } from "./board-state";
+import { cardsByList, cardsIn, orderedLists, type BoardState } from "./board-state";
 import { shallowEqual, useBoard, useBoardContext, useCan } from "./board-provider";
 import { useBoardUi } from "./board-ui";
 import { CardTile } from "./card-tile";
-import { ListComposer } from "./composers";
+import { AddList } from "./composers";
 import { BODY_PREFIX, cardKeyboardTarget, containerOf, type Columns } from "./drag-columns";
 import { LiveCursors, useCursorTracking } from "./live-cursors";
 import { ListColumn } from "./list-column";
@@ -52,7 +52,6 @@ export function BoardCanvas() {
   const [columns, setColumns] = useState<Columns | null>(null);
   const columnsRef = useRef<Columns | null>(null);
   const lastOverId = useRef<UniqueIdentifier | null>(null);
-  const scrollerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const cursorHandlers = useCursorTracking(contentRef);
 
@@ -197,17 +196,7 @@ export function BoardCanvas() {
   const announcements = useAnnouncements((cardId) => containerOf(columnsRef.current ?? {}, cardId));
   const activeCard = useBoard((s) => (active?.type === "card" ? s.cards[active.id] : undefined));
   const activeList = useBoard((s) => (active?.type === "list" ? s.lists[active.id] : undefined));
-  const overlayLabels = useBoard(
-    (s) => activeCard?.labelIds.flatMap((labelId) => s.labels[labelId] ?? []) ?? [],
-    shallowEqual,
-  );
-  const overlayAssignees = useBoard(
-    (s) => s.members.filter((m) => activeCard?.assigneeIds.includes(m.id)),
-    shallowEqual,
-  );
-  const overlayCount = useBoard((s) =>
-    activeList ? Object.values(s.cards).filter((c) => c.listId === activeList.id).length : 0,
-  );
+  const overlayCount = useBoard((s) => (activeList ? cardsIn(s, activeList.id).length : 0));
 
   return (
     <DndContext
@@ -229,33 +218,30 @@ export function BoardCanvas() {
         },
       }}
     >
-      <div
-        ref={scrollerRef}
-        className="scrollbar-thin relative min-h-0 flex-1 snap-x snap-proximity scroll-px-4 overflow-x-auto overflow-y-hidden sm:scroll-px-6"
-      >
+      <div className="scrollbar-thin relative min-h-0 flex-1 snap-x snap-proximity scroll-px-4 overflow-x-auto overflow-y-hidden sm:scroll-px-6">
         <div
           ref={contentRef}
           {...cursorHandlers}
-          className="relative flex h-full w-max items-start gap-3 px-4 pt-1 pb-4 sm:px-6"
+          className="relative flex h-full w-max items-start gap-3 px-4 py-4 sm:px-6"
         >
           <SortableContext items={lists.map((l) => l.id)} strategy={horizontalListSortingStrategy}>
             {lists.map((list) => (
               <ListColumn key={list.id} list={list} overrideIds={columns?.[list.id]} />
             ))}
           </SortableContext>
-          {canEdit ? <ListComposer boardId={boardId} hasLists={lists.length > 0} /> : null}
+          {canEdit ? <AddList boardId={boardId} hasLists={lists.length > 0} /> : null}
           <LiveCursors />
         </div>
       </div>
 
       <DragOverlay dropAnimation={{ duration: 180, easing: "cubic-bezier(0.2, 0, 0, 1)" }}>
         {activeCard ? (
-          <div className="w-[256px]">
-            <CardTile card={activeCard} labels={overlayLabels} assignees={overlayAssignees} overlay />
+          <div className="w-68">
+            <CardTile card={activeCard} overlay />
           </div>
         ) : activeList ? (
-          <div className="flex w-[272px] rotate-[1.5deg] items-center gap-2 rounded-xl border border-(--list-border) bg-(--list-bg) px-3.5 py-3 shadow-lift backdrop-blur">
-            <span className="min-w-0 flex-1 truncate text-sm font-semibold">{activeList.title}</span>
+          <div className="flex w-72 rotate-[1.5deg] items-center gap-2 rounded-xl bg-list px-3.5 py-3 shadow-lift backdrop-blur">
+            <span className="min-w-0 flex-1 truncate font-bold">{activeList.title}</span>
             <span className="text-xs text-muted-foreground tabular-nums">{overlayCount}</span>
           </div>
         ) : null}

@@ -1,5 +1,6 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { colorForUser, initials } from "@/lib/colors";
+import { colorForUser } from "@/lib/colors";
+import { initials } from "@/lib/names";
 import { cn } from "@/lib/utils";
 
 type Person = { id: string; name: string; imageUrl?: string | null };
@@ -44,12 +45,12 @@ export function AvatarStack({
   return (
     <div title={users.map((user) => user.name).join(", ")} className={cn("flex items-center -space-x-1.5", className)}>
       {shown.map((user) => (
-        <UserAvatar key={user.id} user={user} size={size} className="ring-2 ring-background" />
+        <UserAvatar key={user.id} user={user} size={size} className="ring-2 ring-card" />
       ))}
       {extra > 0 ? (
         <span
           className={cn(
-            "relative flex items-center justify-center rounded-full bg-muted font-medium text-muted-foreground ring-2 ring-background",
+            "relative flex items-center justify-center rounded-full bg-muted font-medium text-muted-foreground ring-2 ring-card",
             size === "sm" ? "size-6 text-[10px]" : "size-8 text-xs",
           )}
         >

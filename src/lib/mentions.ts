@@ -5,7 +5,7 @@
  */
 const MENTION_PATTERN = /@\[([^\]\n]{1,80})\]\(([A-Za-z0-9_]{1,64})\)/g;
 
-export type CommentSegment = { kind: "text"; text: string } | { kind: "mention"; name: string; userId: string };
+type CommentSegment = { kind: "text"; text: string } | { kind: "mention"; name: string; userId: string };
 
 /** Builds the stored token for a mention. Brackets are stripped from the name so the token stays parseable. */
 export function mentionToken(name: string, userId: string): string {

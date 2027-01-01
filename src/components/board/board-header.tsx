@@ -3,7 +3,6 @@
 import {
   ActivityIcon,
   ArchiveIcon,
-  CheckIcon,
   KanbanSquareIcon,
   KeyboardIcon,
   MoreHorizontalIcon,
@@ -18,6 +17,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { TopBar, type TopBarSides } from "@/components/app/top-bar";
+import { ColorPicker } from "@/components/shared/color-picker";
+import { EditableText } from "@/components/shared/editable-text";
 import { AvatarStack } from "@/components/shared/user-avatar";
 import {
   AlertDialog,
@@ -53,64 +55,51 @@ import { ShareDialog } from "./share-dialog";
 
 export type BoardViewName = "board" | "whiteboard";
 
-/** The bar above the board: title, view switch, who's here, filters, sharing and board actions. */
-export function BoardHeader({ view, onShowShortcuts }: { view: BoardViewName; onShowShortcuts: () => void }) {
-  const { isPublic, shareToken, undo, redo } = useBoardContext();
+/** The top bar of a board: title, view switch, who's here, filters, sharing and board actions. */
+export function BoardHeader({
+  view,
+  bar,
+  onShowShortcuts,
+}: {
+  view: BoardViewName;
+  bar: TopBarSides;
+  onShowShortcuts: () => void;
+}) {
+  const { isPublic, shareToken } = useBoardContext();
   const board = useBoard((s) => s.board);
-  const canEdit = useCan("board:edit");
-  const { canUndo, canRedo } = useHistoryStatus();
+  const canUndoHere = useCan("board:edit") && view === "board";
   const [panel, setPanel] = useState<"activity" | "archive" | "share" | "delete" | null>(null);
   const base = shareToken ? `/share/${shareToken}` : `/b/${board.id}`;
 
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-2 px-4 py-2.5 sm:px-6">
-      <BoardTitle />
-      {isPublic ? <Badge variant="secondary">View only</Badge> : null}
+    <>
+      <TopBar {...bar}>
+        <BoardTitle />
+        {isPublic ? <Badge variant="secondary" className="max-sm:hidden">View only</Badge> : null}
 
-      <nav aria-label="Board views" className="flex items-center rounded-lg bg-black/[0.05] p-0.5 dark:bg-white/[0.06]">
-        <ViewLink href={base} active={view === "board"} icon={KanbanSquareIcon}>
-          Board
-        </ViewLink>
-        <ViewLink href={`${base}/whiteboard`} active={view === "whiteboard"} icon={StickyNoteIcon}>
-          Whiteboard
-        </ViewLink>
-      </nav>
+        <nav aria-label="Board views" className="flex shrink-0 items-center gap-0.5">
+          <ViewLink href={base} active={view === "board"} icon={KanbanSquareIcon}>
+            Board
+          </ViewLink>
+          <ViewLink href={`${base}/whiteboard`} active={view === "whiteboard"} icon={StickyNoteIcon}>
+            Whiteboard
+          </ViewLink>
+        </nav>
 
-      <div className="ml-auto flex items-center gap-1">
-        <Viewers />
-        {canEdit && view === "board" ? (
-          <>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-sm" onClick={undo} disabled={!canUndo} aria-label="Undo">
-                  <Undo2Icon />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Undo (⌘Z)</TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-sm" onClick={redo} disabled={!canRedo} aria-label="Redo">
-                  <Redo2Icon />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Redo (⇧⌘Z)</TooltipContent>
-            </Tooltip>
-          </>
-        ) : null}
-        {view === "board" ? <FilterPopover /> : null}
-        {!isPublic ? (
-          <Button variant="secondary" size="sm" onClick={() => setPanel("share")}>
-            <Share2Icon /> <span className="hidden sm:inline">Share</span>
-          </Button>
-        ) : null}
-        {!isPublic ? (
-          <BoardMenu
-            onOpen={(next) => setPanel(next)}
-            onShowShortcuts={onShowShortcuts}
-          />
-        ) : null}
-      </div>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <Viewers />
+          {canUndoHere ? <UndoButtons /> : null}
+          {view === "board" ? <FilterPopover /> : null}
+          {!isPublic ? (
+            <>
+              <BoardMenu canUndoHere={canUndoHere} onOpen={setPanel} onShowShortcuts={onShowShortcuts} />
+              <Button className="ml-1 font-bold max-sm:hidden" onClick={() => setPanel("share")}>
+                Share
+              </Button>
+            </>
+          ) : null}
+        </div>
+      </TopBar>
 
       {!isPublic ? (
         <>
@@ -120,6 +109,32 @@ export function BoardHeader({ view, onShowShortcuts }: { view: BoardViewName; on
           <ArchiveBoardDialog open={panel === "delete"} onOpenChange={(open) => setPanel(open ? "delete" : null)} />
         </>
       ) : null}
+    </>
+  );
+}
+
+/** Undo and redo. Phones have them in the board menu instead. */
+function UndoButtons() {
+  const { undo, redo } = useBoardContext();
+  const { canUndo, canRedo } = useHistoryStatus();
+  return (
+    <div className="hidden sm:flex">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button variant="ghost" size="icon" onClick={undo} disabled={!canUndo} aria-label="Undo">
+            <Undo2Icon />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Undo (⌘Z)</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button variant="ghost" size="icon" onClick={redo} disabled={!canRedo} aria-label="Redo">
+            <Redo2Icon />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Redo (⇧⌘Z)</TooltipContent>
+      </Tooltip>
     </div>
   );
 }
@@ -140,12 +155,12 @@ function ViewLink({
       href={href as `/b/${string}`}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-foreground/70 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-        active && "bg-background text-foreground shadow-card",
+        "flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+        active ? "bg-white/15" : "text-white/75 hover:text-white",
       )}
     >
-      <Icon className="size-3.5" />
-      {children}
+      <Icon className="size-4" />
+      <span className="max-sm:sr-only">{children}</span>
     </Link>
   );
 }
@@ -153,49 +168,17 @@ function ViewLink({
 function BoardTitle() {
   const { dispatch } = useBoardContext();
   const board = useBoard((s) => s.board);
-  const canEdit = useCan("board:edit");
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(board.title);
-
-  if (!editing || !canEdit) {
-    return (
-      <h1
-        className={cn(
-          "max-w-[60vw] truncate rounded-md px-1.5 py-0.5 text-lg font-semibold tracking-tight sm:max-w-md",
-          canEdit && "cursor-text hover:bg-black/5 dark:hover:bg-white/5",
-        )}
-        onClick={() => {
-          if (!canEdit) return;
-          setValue(board.title);
-          setEditing(true);
-        }}
-      >
-        {board.title}
-      </h1>
-    );
-  }
-
-  const save = () => {
-    setEditing(false);
-    const title = value.trim();
-    if (title && title !== board.title) dispatch({ type: "updateBoard", input: { boardId: board.id, title } });
-  };
-
   return (
-    <input
-      autoFocus
-      value={value}
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={save}
-      onFocus={(e) => e.target.select()}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") save();
-        if (e.key === "Escape") setEditing(false);
-      }}
-      maxLength={LIMITS.boardTitle}
-      aria-label="Board name"
-      className="h-8 w-72 max-w-[60vw] rounded-md border bg-card px-1.5 text-lg font-semibold tracking-tight outline-none focus:ring-2 focus:ring-ring"
-    />
+    <h1 className="flex min-w-0 text-lg font-bold sm:text-xl">
+      <EditableText
+        value={board.title}
+        label="Board name"
+        editable={useCan("board:edit")}
+        maxLength={LIMITS.boardTitle}
+        onSave={(title) => dispatch({ type: "updateBoard", input: { boardId: board.id, title } })}
+        className="field-sizing-content truncate px-1.5 py-0.5"
+      />
+    </h1>
   );
 }
 
@@ -204,30 +187,23 @@ function Viewers() {
   const { others } = usePresence();
   if (others.length === 0) return null;
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <div className="mr-1.5 flex items-center" aria-label={others.length === 1 ? "1 other person here" : `${others.length} other people here`}>
-          <AvatarStack
-            users={others.map((o) => ({ id: o.id, name: o.name, imageUrl: o.avatar }))}
-            max={4}
-            size="default"
-            className="[&_[data-slot=avatar]]:ring-2 [&_[data-slot=avatar]]:ring-background"
-          />
-        </div>
-      </TooltipTrigger>
-      <TooltipContent>{others.map((o) => o.name).join(", ")}</TooltipContent>
-    </Tooltip>
+    <div role="group" aria-label={others.length === 1 ? "1 other person here" : `${others.length} other people here`}>
+      <AvatarStack users={others} className="mr-1 [&>*]:ring-pine" />
+    </div>
   );
 }
 
 function BoardMenu({
+  canUndoHere,
   onOpen,
   onShowShortcuts,
 }: {
-  onOpen: (panel: "activity" | "archive" | "delete") => void;
+  canUndoHere: boolean;
+  onOpen: (panel: "activity" | "archive" | "share" | "delete") => void;
   onShowShortcuts: () => void;
 }) {
-  const { dispatch } = useBoardContext();
+  const { dispatch, undo, redo } = useBoardContext();
+  const { canUndo, canRedo } = useHistoryStatus();
   const board = useBoard((s) => s.board);
   const me = useBoard((s) => s.me);
   const canEdit = useCan("board:edit");
@@ -236,11 +212,28 @@ function BoardMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="Board menu">
+        <Button variant="ghost" size="icon" aria-label="Board menu">
           <MoreHorizontalIcon />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
+        {/* Buttons that don't fit in the top bar of a phone. */}
+        <div className="sm:hidden">
+          <DropdownMenuItem onSelect={() => onOpen("share")}>
+            <Share2Icon /> Share
+          </DropdownMenuItem>
+          {canUndoHere ? (
+            <>
+              <DropdownMenuItem disabled={!canUndo} onSelect={undo}>
+                <Undo2Icon /> Undo
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!canRedo} onSelect={redo}>
+                <Redo2Icon /> Redo
+              </DropdownMenuItem>
+            </>
+          ) : null}
+          <DropdownMenuSeparator />
+        </div>
         <DropdownMenuItem onSelect={() => onOpen("activity")}>
           <ActivityIcon /> Activity
         </DropdownMenuItem>
@@ -252,20 +245,15 @@ function BoardMenu({
             <DropdownMenuSubTrigger>
               <PaletteIcon /> Background
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="grid w-48 grid-cols-4 gap-1.5 p-2">
-              {BOARD_BACKGROUNDS.map((bg) => (
-                <button
-                  key={bg}
-                  type="button"
-                  data-bg={bg}
-                  aria-label={`${bg} background`}
-                  aria-pressed={board.background === bg}
-                  onClick={() => dispatch({ type: "updateBoard", input: { boardId: board.id, background: bg } })}
-                  className="board-bg flex h-9 items-center justify-center rounded-md ring-1 ring-black/10 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {board.background === bg ? <CheckIcon className="size-4" /> : null}
-                </button>
-              ))}
+            <DropdownMenuSubContent className="w-48 p-2.5">
+              <ColorPicker
+                label="Background"
+                kind="bg"
+                colors={BOARD_BACKGROUNDS}
+                value={board.background}
+                onChange={(background) => dispatch({ type: "updateBoard", input: { boardId: board.id, background } })}
+                className="grid grid-cols-4"
+              />
             </DropdownMenuSubContent>
           </DropdownMenuSub>
         ) : null}

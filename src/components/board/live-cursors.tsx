@@ -2,6 +2,8 @@
 
 import { shallow, useOther, useOthersConnectionIds } from "@liveblocks/react";
 import { memo, useCallback } from "react";
+import { CursorFlag } from "@/components/shared/cursor-flag";
+import { firstName } from "@/lib/names";
 import { usePresence } from "./realtime";
 
 /**
@@ -57,15 +59,7 @@ const Cursor = memo(function Cursor({ connectionId }: { connectionId: number }) 
       className="absolute top-0 left-0 transition-transform duration-100 ease-linear motion-reduce:transition-none"
       style={{ transform: `translate(${cursor.x}px, ${cursor.y}px)` }}
     >
-      <svg width="16" height="18" viewBox="0 0 16 18" fill="none" className="drop-shadow-sm">
-        <path d="M1 1L15 8.2L8.4 9.6L5.4 16.4L1 1Z" fill={info.color} stroke="white" strokeWidth="1.5" strokeLinejoin="round" />
-      </svg>
-      <span
-        className="absolute top-4 left-3 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-white shadow-sm"
-        style={{ backgroundColor: info.color }}
-      >
-        {info.name.split(" ")[0]}
-      </span>
+      <CursorFlag name={firstName(info.name)} color={info.color} />
     </div>
   );
 });

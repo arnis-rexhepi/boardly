@@ -15,6 +15,13 @@
       "when": 1798524816896,
       "tag": "0001_agent_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798823043434,
+      "tag": "0002_forget-default-pictures",
+      "breakpoints": true
     }
   ]
 }

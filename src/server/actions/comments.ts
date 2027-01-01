@@ -6,17 +6,18 @@ import type { ActionResult } from "@/lib/types";
 import { commentIdInput, createCommentInput, editCommentInput, toggleReactionInput } from "@/lib/validation";
 import { requireCard, requireComment } from "../access";
 import { logActivity } from "../activity";
+import { announceCard, touchCard } from "../card-changes";
 import { db } from "../db";
-import { cards, commentReactions, comments, memberships } from "../db/schema";
+import { commentReactions, comments, memberships } from "../db/schema";
 import { forbidden, parse, runAction } from "../errors";
 import { broadcast } from "../liveblocks";
 import { createNotifications, queueNotificationEmails } from "../notify";
-import { loadCardSummary } from "../queries";
 
-const excerpt = (body: string) => {
+/** The start of a comment, for history and notifications. */
+function shorten(body: string): string {
   const text = mentionsToPlainText(body);
   return text.length > 280 ? `${text.slice(0, 277)}…` : text;
-};
+}
 
 /** Posts a comment. Everyone @mentioned (who is in the workspace) gets notified. */
 export async function createComment(input: unknown): Promise<ActionResult<{ id: string }>> {
@@ -35,6 +36,7 @@ export async function createComment(input: unknown): Promise<ActionResult<{ id: 
         ).map((m) => m.userId)
       : [];
 
+    const excerpt = shorten(data.body);
     const notificationIds = await db.transaction(async (tx) => {
       const inserted = await tx
         .insert(comments)
@@ -42,15 +44,8 @@ export async function createComment(input: unknown): Promise<ActionResult<{ id: 
         .onConflictDoNothing()
         .returning({ id: comments.id });
       if (inserted.length === 0) return [];
-      await tx.update(cards).set({ updatedAt: new Date() }).where(eq(cards.id, card.id));
-      await logActivity(tx, {
-        workspaceId: board.workspaceId,
-        boardId: board.id,
-        cardId: card.id,
-        actorId: user.id,
-        type: "comment.created",
-        data: { excerpt: excerpt(data.body) },
-      });
+      await touchCard(tx, card.id);
+      await logActivity(tx, { user, board, card }, { type: "comment.created", data: { excerpt } });
       return createNotifications(
         tx,
         validMentions.map((userId) => ({
@@ -60,15 +55,13 @@ export async function createComment(input: unknown): Promise<ActionResult<{ id: 
           workspaceId: board.workspaceId,
           boardId: board.id,
           cardId: card.id,
-          data: { cardTitle: card.title, boardTitle: board.title, excerpt: excerpt(data.body) },
+          data: { cardTitle: card.title, boardTitle: board.title, excerpt },
         })),
       );
     });
 
     queueNotificationEmails(notificationIds);
-    const summary = await loadCardSummary(db, card.id);
-    if (summary) broadcast(board.id, { type: "card.upserted", card: summary, actorId: user.id });
-    broadcast(board.id, { type: "card.details", cardId: card.id, actorId: user.id });
+    await announceCard({ user, board, card });
     return { id: data.id };
   });
 }
@@ -92,9 +85,7 @@ export async function deleteComment(input: unknown): Promise<ActionResult<{ id: 
     const { user, comment, card, board, role } = await requireComment(data.commentId, "comment:create");
     if (comment.authorId !== user.id && role !== "admin") throw forbidden("You can only delete your own comments.");
     await db.delete(comments).where(eq(comments.id, comment.id));
-    const summary = await loadCardSummary(db, card.id);
-    if (summary) broadcast(board.id, { type: "card.upserted", card: summary, actorId: user.id });
-    broadcast(board.id, { type: "card.details", cardId: card.id, actorId: user.id });
+    await announceCard({ user, board, card });
     return { id: comment.id };
   });
 }

@@ -1,6 +1,6 @@
 import { createId } from "@/lib/ids";
 import type { ActionResult } from "@/lib/types";
-import { commandKeys, type BoardState, type Command } from "./board-state";
+import { applyOptimistic, commandKeys, readRecord, writeRecord, type BoardState, type Command } from "./board-state";
 import type { BoardStore } from "./board-store";
 
 type QueueItem = { id: string; command: Command };
@@ -24,40 +24,11 @@ type Options = {
 /** A copy of the records a command touches, taken before it runs, so a rejected change can be undone. */
 type Captured = { key: string; value: unknown }[];
 
-function capture(state: BoardState, keys: string[]): Captured {
-  return keys.map((key) => {
-    const [kind, id] = key.split(":");
-    const value =
-      kind === "card"
-        ? (state.cards[id] ?? state.archivedCards[id])
-        : kind === "list"
-          ? (state.lists[id] ?? state.archivedLists[id])
-          : kind === "label"
-            ? state.labels[id]
-            : state.board;
-    return { key, value: value ? structuredClone(value) : undefined };
-  });
-}
+const capture = (state: BoardState, keys: string[]): Captured =>
+  keys.map((key) => ({ key, value: readRecord(state, key) }));
 
-function restore(state: BoardState, captured: Captured): BoardState {
-  let next = state;
-  for (const { key, value } of captured) {
-    const [kind, id] = key.split(":");
-    if (kind === "card") {
-      const { [id]: _, ...cards } = next.cards;
-      next = { ...next, cards: value ? { ...cards, [id]: value as BoardState["cards"][string] } : cards };
-    } else if (kind === "list") {
-      const { [id]: _, ...lists } = next.lists;
-      next = { ...next, lists: value ? { ...lists, [id]: value as BoardState["lists"][string] } : lists };
-    } else if (kind === "label") {
-      const { [id]: _, ...labels } = next.labels;
-      next = { ...next, labels: value ? { ...labels, [id]: value as BoardState["labels"][string] } : labels };
-    } else if (kind === "board" && value) {
-      next = { ...next, board: value as BoardState["board"] };
-    }
-  }
-  return next;
-}
+const restore = (state: BoardState, captured: Captured): BoardState =>
+  captured.reduce((next, { key, value }) => writeRecord(next, key, value), state);
 
 const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
 
@@ -130,9 +101,22 @@ export class MutationQueue {
   }
 
   private track(item: QueueItem) {
-    const keys = commandKeys(item.command);
     this.items.push(item);
-    this.options.store.begin(keys);
+    this.options.store.begin(commandKeys(item.command));
+  }
+
+  /**
+   * An answer shows records as they were before our later changes to them.
+   * Puts those changes back on top, so the screen doesn't flash to an older value.
+   */
+  private reapplyWaiting(state: BoardState, keys: string[]): BoardState {
+    for (const { id, command } of this.items) {
+      const own = commandKeys(command);
+      if (!own.some((key) => keys.includes(key))) continue;
+      this.captured.set(id, capture(state, own));
+      state = applyOptimistic(state, command);
+    }
+    return state;
   }
 
   /** Queues a command whose optimistic effect is about to be applied. Call before applying it. */
@@ -224,16 +208,17 @@ export class MutationQueue {
         this.items.shift();
         this.persist();
         const keys = commandKeys(item.command);
-        const captured = this.captured.get(item.id);
+        const captured = this.captured.get(item.id) ?? [];
         this.captured.delete(item.id);
 
-        if (result.ok) {
-          this.options.store.update((state) => this.options.settle(state, item.command, result.data));
-        } else {
-          // The server said no (permissions, validation, record gone): put things back as they were.
-          if (captured) this.options.store.update((state) => restore(state, captured));
-          this.options.onRejected(item.command, result.error);
-        }
+        this.options.store.update((state) =>
+          this.reapplyWaiting(
+            // If the server said no (permissions, validation, record gone), put things back as they were.
+            result.ok ? this.options.settle(state, item.command, result.data) : restore(state, captured),
+            keys,
+          ),
+        );
+        if (!result.ok) this.options.onRejected(item.command, result.error);
         this.options.store.end(keys);
         this.emit();
       }

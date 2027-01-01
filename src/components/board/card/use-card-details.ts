@@ -14,15 +14,14 @@ type DetailsState =
 
 /** The fields of the detailed card that make up its tile on the board. */
 function toSummary(card: CardDetails["card"]): CardSummary {
-  const { descriptionText: _text, descriptionJson: _json, createdAt: _at, createdById: _by, archived: _archived, ...summary } =
-    card;
+  const { descriptionText: _text, archived: _archived, ...summary } = card;
   return summary;
 }
 
 /**
  * Loads a card's details (checklists, attachments, comments, history) and
  * reloads them whenever anyone changes them. `run` calls a server action with
- * an optional optimistic change, then reloads, so the dialog always ends up
+ * an optional optimistic change, then reloads, so the card always ends up
  * showing what the server saved.
  */
 export function useCardDetails(cardId: string) {
@@ -55,17 +54,15 @@ export function useCardDetails(cardId: string) {
     return store.onCardDetails(cardId, () => void load());
   }, [cardId, load, store]);
 
-  const update = useCallback((change: (details: CardDetails) => CardDetails) => {
-    setState((current) => (current.status === "ready" ? { status: "ready", details: change(current.details) } : current));
-  }, []);
-
   const run = useCallback(
     async <T>(
       action: (input: unknown) => Promise<ActionResult<T>>,
       input: unknown,
       optimistic?: (details: CardDetails) => CardDetails,
     ): Promise<T | null> => {
-      if (optimistic) update(optimistic);
+      if (optimistic) {
+        setState((current) => (current.status === "ready" ? { ...current, details: optimistic(current.details) } : current));
+      }
       const result = await action(input).catch(
         (): ActionResult<T> => ({ ok: false, error: "Couldn't reach the server. Try again.", code: "NETWORK" }),
       );
@@ -73,10 +70,10 @@ export function useCardDetails(cardId: string) {
       void load();
       return result.ok ? result.data : null;
     },
-    [load, update],
+    [load],
   );
 
-  return { state, reload: load, run, update };
+  return { state, reload: load, run };
 }
 
 export type CardDetailsApi = ReturnType<typeof useCardDetails>;

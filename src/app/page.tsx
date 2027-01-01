@@ -1,185 +1,128 @@
 import { auth } from "@clerk/nextjs/server";
-import {
-  ArrowRightIcon,
-  BellIcon,
-  CloudOffIcon,
-  GlobeIcon,
-  KeyboardIcon,
-  MousePointer2Icon,
-  PenLineIcon,
-  ShieldCheckIcon,
-  StickyNoteIcon,
-} from "lucide-react";
 import Link from "next/link";
-import { MiniBoard } from "@/components/marketing/mini-board";
-import { Logo } from "@/components/shared/logo";
+import { NoteToCardPicture, OfflinePicture, WriteTogetherPicture } from "@/components/marketing/feature-pictures";
+import { TwoScreens } from "@/components/marketing/two-screens";
+import { Logo, LogoLink } from "@/components/shared/logo";
 import { Button } from "@/components/ui/button";
-import { SIGN_IN_URL, SIGN_UP_URL } from "@/lib/routes";
+import { EXAMPLE_BOARD_URL, SIGN_IN_URL, SIGN_UP_URL } from "@/lib/routes";
 
-const FEATURES = [
-  {
-    icon: MousePointer2Icon,
-    title: "Everyone, live",
-    text: "Cards move on every screen the moment someone drops them. See who's here, where their cursor is and which card they're in.",
-  },
-  {
-    icon: PenLineIcon,
-    title: "Write together",
-    text: "Card descriptions are shared documents. Two people can type in the same paragraph without overwriting each other.",
-  },
-  {
-    icon: CloudOffIcon,
-    title: "Keeps working offline",
-    text: "Lost Wi-Fi on the train? Keep moving cards. Changes wait in line and sync, in order, when you're back.",
-  },
-  {
-    icon: ShieldCheckIcon,
-    title: "Roles that mean something",
-    text: "Admins, members and view-only guests. Every change is checked on the server, never just hidden in the UI.",
-  },
-  {
-    icon: BellIcon,
-    title: "The right nudge",
-    text: "@mentions, assignments and due dates reach you in the app and by email. Nothing else does.",
-  },
-  {
-    icon: StickyNoteIcon,
-    title: "A whiteboard next door",
-    text: "Brainstorm with sticky notes on a shared canvas, then turn the good ones into cards.",
-  },
+const MORE = [
+  ["Keyboard", "Pick up and move cards without a mouse, undo with ⌘Z, search with ⌘K."],
+  ["Phones", "Press and hold a card to drag it. A quick swipe still scrolls."],
+  ["Roles", "Decide who can edit and who can only look."],
+  ["Reminders", "Mentions, assignments and due dates reach you in the app and by email."],
+  ["Share links", "Show a board to anyone, without giving them an account."],
+  ["Claude Code", "Ask it to find, add or move cards for you."],
 ];
 
 /** The public home page. */
 export default async function Home() {
   const { userId } = await auth();
+  const start = userId ? { href: "/app" as const, label: "Go to your boards" } : { href: SIGN_UP_URL, label: "Create a free board" };
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-40 border-b border-transparent bg-background/80 backdrop-blur">
-        <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-4 sm:px-6">
-          <Link href="/" className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Boardly home">
-            <Logo />
-          </Link>
-          <nav className="ml-auto flex items-center gap-1.5">
-            {userId ? (
-              <Button asChild size="sm">
-                <Link href="/app">
-                  Open Boardly <ArrowRightIcon />
-                </Link>
-              </Button>
-            ) : (
-              <>
-                <Button asChild variant="ghost" size="sm">
-                  <Link href={SIGN_IN_URL}>Sign in</Link>
-                </Button>
-                <Button asChild size="sm">
-                  <Link href={SIGN_UP_URL}>Get started</Link>
-                </Button>
-              </>
-            )}
-          </nav>
+      {/* On pine, the dark mode colors fit: light text and a pink button. */}
+      <header className="bg-pine px-5 sm:px-8">
+        <div className="dark mx-auto flex h-20 max-w-6xl items-center justify-between text-foreground">
+          <LogoLink />
+          {userId ? null : (
+            <Button asChild variant="ghost" className="-mr-2.5 text-base hover:bg-white/10">
+              <Link href={SIGN_IN_URL}>Sign in</Link>
+            </Button>
+          )}
         </div>
       </header>
 
       <main className="flex-1">
-        <section className="mx-auto w-full max-w-6xl px-4 pt-16 pb-10 sm:px-6 sm:pt-24">
-          <div className="max-w-2xl">
-            <p className="inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
-              <span className="size-1.5 rounded-full bg-brand" />
-              Real-time Kanban for small teams
-            </p>
-            <h1 className="mt-5 text-4xl leading-[1.08] font-semibold tracking-tight text-balance sm:text-[3.4rem]">
-              The board your team moves together.
+        <section className="bg-pine px-5 pb-12 sm:px-8 sm:pb-16">
+          <div className="dark mx-auto grid max-w-6xl items-end gap-x-12 gap-y-6 pt-10 pb-10 sm:pt-16 sm:pb-14 text-foreground lg:grid-cols-[1.5fr_1fr]">
+            <h1 className="text-[min(2.75rem,11.8vw)] leading-[0.98] font-bold tracking-tight sm:text-7xl lg:text-[5.25rem]">
+              Move it here.
+              <br />
+              They see it there.
             </h1>
-            <p className="mt-5 max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground">
-              Boardly is a shared Kanban board where every change shows up for everyone, instantly. Plan sprints, run a content
-              calendar or a hiring pipeline, without ever hitting refresh.
-            </p>
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Button asChild size="lg">
-                <Link href={userId ? "/app" : SIGN_UP_URL}>
-                  {userId ? "Go to your boards" : "Create a free board"} <ArrowRightIcon />
-                </Link>
-              </Button>
-              <span className="text-sm text-muted-foreground">Templates for sprints, content and hiring included.</span>
-            </div>
-          </div>
-        </section>
-
-        <section aria-label="Product preview" className="relative mx-auto w-full max-w-6xl px-4 sm:px-6">
-          <div data-bg="slate" className="board-bg overflow-hidden rounded-2xl border p-5 shadow-lift sm:p-8">
-            <div className="mb-5 flex items-center gap-3">
-              <span className="text-base font-semibold tracking-tight">Product sprint 14</span>
-              <span className="ml-auto flex -space-x-1.5">
-                {["#2f9e83", "#d9822b", "#3b82c4", "#7c6ad6"].map((color) => (
-                  <span key={color} className="size-6 rounded-full ring-2 ring-background" style={{ backgroundColor: color }} />
-                ))}
-              </span>
-            </div>
-            <div className="overflow-hidden">
-              <MiniBoard />
-            </div>
-          </div>
-        </section>
-
-        <section className="mx-auto w-full max-w-6xl px-4 py-24 sm:px-6">
-          <h2 className="max-w-lg text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
-            Small details that make a shared board feel calm.
-          </h2>
-          <div className="mt-10 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURES.map(({ icon: Icon, title, text }) => (
-              <div key={title}>
-                <span className="flex size-9 items-center justify-center rounded-lg border bg-card shadow-card">
-                  <Icon className="size-4.5 text-brand" />
-                </span>
-                <h3 className="mt-4 font-semibold">{title}</h3>
-                <p className="mt-1.5 text-[15px] leading-relaxed text-muted-foreground">{text}</p>
+            <div>
+              <p className="max-w-md text-lg leading-snug text-pretty">
+                Boardly is a shared board for your team. When someone moves a card, it moves for everyone, right away.
+              </p>
+              <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
+                <Button asChild size="xl">
+                  <Link href={start.href}>{start.label}</Link>
+                </Button>
+                <a href={EXAMPLE_BOARD_URL} className="rounded-md font-medium underline underline-offset-4 outline-none hover:text-pink focus-visible:ring-2 focus-visible:ring-ring">
+                  See an example board
+                </a>
               </div>
-            ))}
+            </div>
+          </div>
+
+          <div className="mx-auto max-w-6xl">
+            <TwoScreens />
+          <p className="mt-5 text-center text-balance text-white">Your turn: drag a card on either screen, or just tap it.</p>
           </div>
         </section>
 
-        <section className="border-y bg-card">
-          <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-14 sm:px-6 md:grid-cols-3">
-            <div className="flex gap-3">
-              <KeyboardIcon className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
-              <p className="text-sm leading-relaxed">
-                <span className="font-semibold">Keyboard first.</span>{" "}
-                <span className="text-muted-foreground">Pick up and move cards with the keyboard, undo with ⌘Z, search with ⌘K.</span>
-              </p>
-            </div>
-            <div className="flex gap-3">
-              <GlobeIcon className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
-              <p className="text-sm leading-relaxed">
-                <span className="font-semibold">Share a read-only link.</span>{" "}
-                <span className="text-muted-foreground">Show clients your roadmap without giving them an account.</span>
-              </p>
-            </div>
-            <div className="flex gap-3">
-              <MousePointer2Icon className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
-              <p className="text-sm leading-relaxed">
-                <span className="font-semibold">Works on your phone.</span>{" "}
-                <span className="text-muted-foreground">Press and hold a card to drag it. Lists scroll like they should.</span>
-              </p>
-            </div>
-          </div>
-        </section>
+        <div className="px-5 sm:px-8">
+          <div className="mx-auto max-w-6xl">
+            <section className="grid items-center gap-8 py-20 sm:py-28 lg:grid-cols-[1fr_1.4fr] lg:gap-16">
+              <div>
+                <h2 className="text-4xl leading-none font-bold tracking-tight sm:text-5xl">Two people, one sentence.</h2>
+                <p className="mt-5 max-w-md text-lg leading-snug text-muted-foreground">
+                  Every card has a description you can write together. Type in the same paragraph and nobody&apos;s words get lost.
+                </p>
+              </div>
+              <WriteTogetherPicture />
+            </section>
 
-        <section className="mx-auto w-full max-w-6xl px-4 py-24 text-center sm:px-6">
-          <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Bring your team to the board.</h2>
-          <p className="mx-auto mt-3 max-w-md text-muted-foreground">Create a workspace, invite people by email and start from a template.</p>
-          <Button asChild size="lg" className="mt-7">
-            <Link href={userId ? "/app" : SIGN_UP_URL}>
-              {userId ? "Go to your boards" : "Get started free"} <ArrowRightIcon />
-            </Link>
-          </Button>
-        </section>
+            <section className="grid gap-4 md:grid-cols-2 md:gap-6">
+              <div className="flex flex-col justify-between gap-10 rounded-3xl bg-secondary p-6 sm:p-8">
+                <div>
+                  <h2 className="text-3xl leading-none font-bold tracking-tight">No Wi-Fi? Keep going.</h2>
+                  <p className="mt-3 max-w-sm text-lg leading-snug text-muted-foreground">
+                    Move cards on the train. Your changes wait in line and save in order when you&apos;re back.
+                  </p>
+                </div>
+                <OfflinePicture />
+              </div>
+              <div className="flex flex-col justify-between gap-10 rounded-3xl bg-pink p-6 text-pine sm:p-8">
+                <div>
+                  <h2 className="text-3xl leading-none font-bold tracking-tight">Good ideas start as sticky notes.</h2>
+                  <p className="mt-3 max-w-sm text-lg leading-snug">
+                    Every board has a whiteboard. When a note is worth doing, turn it into a card.
+                  </p>
+                </div>
+                <NoteToCardPicture />
+              </div>
+            </section>
+
+            <section className="py-20 sm:py-28">
+              <h2 className="text-3xl font-bold tracking-tight">And the everyday things</h2>
+              <dl className="mt-6 grid gap-x-12 md:grid-cols-2">
+                {MORE.map(([name, text]) => (
+                  <div key={name} className="grid gap-x-4 border-t py-4 sm:grid-cols-[8rem_1fr]">
+                    <dt className="text-lg leading-snug font-bold">{name}</dt>
+                    <dd className="text-lg leading-snug text-muted-foreground">{text}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          </div>
+        </div>
       </main>
 
-      <footer className="border-t">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-3 px-4 py-6 text-sm text-muted-foreground sm:px-6">
-          <Logo className="text-foreground" />
-          <span className="ml-auto">Made by Arnis Rexhepi</span>
+      <footer className="bg-pine px-5 sm:px-8">
+        <div className="dark mx-auto max-w-6xl text-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-6 py-16 sm:py-20">
+            <h2 className="text-4xl leading-none font-bold tracking-tight sm:text-5xl">Start with one card.</h2>
+            <Button asChild size="xl">
+              <Link href={start.href}>{start.label}</Link>
+            </Button>
+          </div>
+          <div className="flex items-center justify-between border-t border-white/15 py-6">
+            <Logo />
+            <span>Made by Arnis Rexhepi</span>
+          </div>
         </div>
       </footer>
     </div>

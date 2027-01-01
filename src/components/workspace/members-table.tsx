@@ -25,7 +25,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ROLE_LABELS, type Role } from "@/lib/permissions";
+import { ROLE_LABELS, ROLES, type Role } from "@/lib/permissions";
 import type { Member } from "@/lib/types";
 import { changeMemberRole, removeMember, revokeInvitation } from "@/server/actions/members";
 
@@ -65,18 +65,18 @@ export function MembersTable({
     });
 
   return (
-    <div className="overflow-hidden rounded-xl border bg-card">
+    <div className="max-w-3xl overflow-hidden rounded-2xl bg-card">
       <ul className="divide-y" aria-busy={pending}>
         {members.map((member) => {
           const isMe = member.id === meId;
           return (
             <li key={member.id} className="flex items-center gap-3 px-4 py-3">
-              <UserAvatar user={member} />
+              <UserAvatar user={member} size="lg" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">
+                <p className="truncate font-medium">
                   {member.name} {isMe ? <span className="text-muted-foreground">(you)</span> : null}
                 </p>
-                <p className="truncate text-xs text-muted-foreground">{member.email}</p>
+                <p className="truncate text-sm text-muted-foreground">{member.email}</p>
               </div>
               {canManage ? (
                 <Select
@@ -86,11 +86,11 @@ export function MembersTable({
                   }
                   disabled={pending}
                 >
-                  <SelectTrigger size="sm" className="w-28" aria-label={`Role of ${member.name}`}>
+                  <SelectTrigger size="sm" className="w-24 sm:w-28" aria-label={`Role of ${member.name}`}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent align="end">
-                    {(["admin", "member", "guest"] as const).map((r) => (
+                    {ROLES.map((r) => (
                       <SelectItem key={r} value={r}>
                         {ROLE_LABELS[r]}
                       </SelectItem>
@@ -126,16 +126,16 @@ export function MembersTable({
       </ul>
       {invitations.length > 0 ? (
         <>
-          <p className="border-t bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground">Pending invites</p>
+          <p className="border-t px-4 pt-5 pb-2 font-bold">Pending invites</p>
           <ul className="divide-y border-t">
             {invitations.map((invite) => (
               <li key={invite.id} className="flex items-center gap-3 px-4 py-3">
-                <span className="flex size-8 items-center justify-center rounded-full bg-muted">
+                <span className="flex size-10 items-center justify-center rounded-full bg-muted">
                   <MailIcon className="size-4 text-muted-foreground" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm">{invite.email}</p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="truncate font-medium">{invite.email}</p>
+                  <p className="text-sm text-muted-foreground">
                     Invited <RelativeTime date={invite.createdAt} /> as {ROLE_LABELS[invite.role].toLowerCase()}
                   </p>
                 </div>

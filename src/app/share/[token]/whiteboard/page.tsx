@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getSharedBoard } from "@/server/board-pages";
+import { getSharedBoard } from "@/server/page-data";
 import { ShareScreen } from "../share-screen";
 
 export async function generateMetadata({ params }: PageProps<"/share/[token]/whiteboard">): Promise<Metadata> {

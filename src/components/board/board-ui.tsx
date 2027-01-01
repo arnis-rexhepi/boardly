@@ -36,26 +36,21 @@ export function BoardUiProvider({ children }: { children: React.ReactNode }) {
   const memberIds = useBoard((s) => s.members.filter((m) => m.role !== "guest").map((m) => m.id), shallowEqual);
   const filters = useMemo(() => pruneFilters(chosenFilters, labelIds, memberIds), [chosenFilters, labelIds, memberIds]);
 
-  // Native history calls keep Next's router in sync without a server round trip.
-  const openCard = useCallback(
-    (cardId: string) => {
-      const params = new URLSearchParams(searchParams.toString());
-      params.set("card", cardId);
-      window.history.pushState(null, "", `${pathname}?${params.toString()}`);
+  const showCard = useCallback(
+    (cardId: string | null) => {
+      const params = new URLSearchParams(searchParams);
+      if (cardId) params.set("card", cardId);
+      else params.delete("card");
+      const query = params.toString();
+      // Native history calls keep Next's router in sync without a server round trip.
+      window.history.pushState(null, "", query ? `${pathname}?${query}` : pathname);
     },
     [pathname, searchParams],
   );
 
-  const closeCard = useCallback(() => {
-    const params = new URLSearchParams(searchParams.toString());
-    params.delete("card");
-    const query = params.toString();
-    window.history.pushState(null, "", query ? `${pathname}?${query}` : pathname);
-  }, [pathname, searchParams]);
-
   const value = useMemo(
-    () => ({ openCardId, openCard, closeCard, filters, setFilters }),
-    [openCardId, openCard, closeCard, filters],
+    () => ({ openCardId, openCard: showCard, closeCard: () => showCard(null), filters, setFilters }),
+    [openCardId, showCard, filters],
   );
   return <BoardUiContext value={value}>{children}</BoardUiContext>;
 }

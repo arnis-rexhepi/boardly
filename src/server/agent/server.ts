@@ -10,7 +10,7 @@ import { readTools } from "./read-tools";
 import { unwrap, type AgentTool } from "./tool";
 import { writeTools } from "./write-tools";
 
-export const agentTools = [...readTools, ...writeTools];
+const agentTools = [...readTools, ...writeTools];
 
 /** Who may connect: only access tokens that Clerk issued for exactly this address. */
 export const agentAuthOptions = {

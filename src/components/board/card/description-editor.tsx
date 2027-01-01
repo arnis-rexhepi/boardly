@@ -1,8 +1,8 @@
 "use client";
 
-import { useLiveblocksExtension } from "@liveblocks/react-tiptap";
+import { useIsEditorReady, useLiveblocksExtension } from "@liveblocks/react-tiptap";
 import { Placeholder } from "@tiptap/extensions";
-import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
+import { EditorContent, useEditor, useEditorState, type ChainedCommands, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import {
   BoldIcon,
@@ -13,6 +13,7 @@ import {
   ListOrderedIcon,
   QuoteIcon,
   StrikethroughIcon,
+  type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,9 +25,9 @@ import { usePresence } from "../realtime";
 type DescriptionProps = {
   cardId: string;
   editable: boolean;
-  /** Saved plain text, shown when real-time editing isn't available. */
+  /** Saved plain text, shown while (or whenever) the shared document isn't available. */
   fallbackText: string;
-  /** Called once the person has typed something, so the dialog knows to save the search text on close. */
+  /** Called once the person has typed something, so the card knows to save the search text on close. */
   onChange: () => void;
 };
 
@@ -36,19 +37,18 @@ type DescriptionProps = {
  */
 export function Description(props: DescriptionProps) {
   const { enabled } = usePresence();
-  if (!enabled) {
-    return props.fallbackText ? (
-      <p className="text-sm leading-relaxed whitespace-pre-wrap">{props.fallbackText}</p>
-    ) : (
-      <p className="text-sm text-muted-foreground">No description yet.</p>
-    );
-  }
-  return <CollaborativeDescription {...props} />;
+  if (enabled) return <CollaborativeDescription {...props} />;
+  return props.fallbackText ? <SavedText>{props.fallbackText}</SavedText> : <p className="text-muted-foreground">No description yet.</p>;
 }
 
-function CollaborativeDescription({ cardId, editable, onChange }: DescriptionProps) {
+function SavedText({ children }: { children: string }) {
+  return <p className="leading-relaxed whitespace-pre-wrap">{children}</p>;
+}
+
+function CollaborativeDescription({ cardId, editable, fallbackText, onChange }: DescriptionProps) {
   const { setPresence } = usePresence();
   const liveblocks = useLiveblocksExtension({ field: descriptionField(cardId), comments: false, mentions: false });
+  const ready = useIsEditorReady();
   const typingTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const editor = useEditor({
@@ -93,13 +93,15 @@ function CollaborativeDescription({ cardId, editable, onChange }: DescriptionPro
 
   useEffect(() => () => clearTimeout(typingTimer.current), []);
 
-  if (!editor) return <Skeleton className="h-24 w-full" />;
+  // Until the shared document has loaded, the editor would look empty even if there is a description.
+  if (!editor || !ready) return fallbackText ? <SavedText>{fallbackText}</SavedText> : <Skeleton className="h-24 w-full" />;
 
   return (
     <div
       className={cn(
-        "rounded-lg border border-transparent transition-colors",
-        editable && "border-border bg-card focus-within:ring-2 focus-within:ring-ring/40 hover:border-foreground/15",
+        editable
+          ? "rounded-lg border transition-colors focus-within:ring-2 focus-within:ring-ring/40 hover:border-foreground/15"
+          : "[&_.prose-editor]:min-h-0 [&_.prose-editor]:p-0",
       )}
     >
       {editable ? <Toolbar editor={editor} /> : null}
@@ -108,40 +110,31 @@ function CollaborativeDescription({ cardId, editable, onChange }: DescriptionPro
   );
 }
 
+const FORMATS: { label: string; icon: LucideIcon; name: string; toggle: (chain: ChainedCommands) => ChainedCommands }[] = [
+  { label: "Bold", icon: BoldIcon, name: "bold", toggle: (chain) => chain.toggleBold() },
+  { label: "Italic", icon: ItalicIcon, name: "italic", toggle: (chain) => chain.toggleItalic() },
+  { label: "Strikethrough", icon: StrikethroughIcon, name: "strike", toggle: (chain) => chain.toggleStrike() },
+  { label: "Inline code", icon: CodeIcon, name: "code", toggle: (chain) => chain.toggleCode() },
+  { label: "Heading", icon: Heading2Icon, name: "heading", toggle: (chain) => chain.toggleHeading({ level: 2 }) },
+  { label: "Bulleted list", icon: ListIcon, name: "bulletList", toggle: (chain) => chain.toggleBulletList() },
+  { label: "Numbered list", icon: ListOrderedIcon, name: "orderedList", toggle: (chain) => chain.toggleOrderedList() },
+  { label: "Quote", icon: QuoteIcon, name: "blockquote", toggle: (chain) => chain.toggleBlockquote() },
+];
+
 function Toolbar({ editor }: { editor: Editor }) {
   const active = useEditorState({
     editor,
-    selector: ({ editor: e }) => ({
-      bold: e.isActive("bold"),
-      italic: e.isActive("italic"),
-      strike: e.isActive("strike"),
-      code: e.isActive("code"),
-      heading: e.isActive("heading", { level: 2 }),
-      bullet: e.isActive("bulletList"),
-      ordered: e.isActive("orderedList"),
-      quote: e.isActive("blockquote"),
-    }),
+    selector: ({ editor }) => FORMATS.filter((format) => editor.isActive(format.name)).map((format) => format.name),
   });
-
-  const buttons = [
-    { key: "bold", label: "Bold", icon: BoldIcon, run: () => editor.chain().focus().toggleBold().run() },
-    { key: "italic", label: "Italic", icon: ItalicIcon, run: () => editor.chain().focus().toggleItalic().run() },
-    { key: "strike", label: "Strikethrough", icon: StrikethroughIcon, run: () => editor.chain().focus().toggleStrike().run() },
-    { key: "code", label: "Inline code", icon: CodeIcon, run: () => editor.chain().focus().toggleCode().run() },
-    { key: "heading", label: "Heading", icon: Heading2Icon, run: () => editor.chain().focus().toggleHeading({ level: 2 }).run() },
-    { key: "bullet", label: "Bulleted list", icon: ListIcon, run: () => editor.chain().focus().toggleBulletList().run() },
-    { key: "ordered", label: "Numbered list", icon: ListOrderedIcon, run: () => editor.chain().focus().toggleOrderedList().run() },
-    { key: "quote", label: "Quote", icon: QuoteIcon, run: () => editor.chain().focus().toggleBlockquote().run() },
-  ] as const;
 
   return (
     <div role="toolbar" aria-label="Formatting" className="flex flex-wrap gap-0.5 border-b px-1.5 py-1">
-      {buttons.map(({ key, label, icon: Icon, run }) => (
+      {FORMATS.map(({ label, icon: Icon, name, toggle }) => (
         <Toggle
-          key={key}
+          key={name}
           size="sm"
-          pressed={active[key]}
-          onPressedChange={run}
+          pressed={active.includes(name)}
+          onPressedChange={() => toggle(editor.chain().focus()).run()}
           aria-label={label}
           title={label}
           className="size-7 min-w-7 p-0"

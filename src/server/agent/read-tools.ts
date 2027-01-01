@@ -3,15 +3,13 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { env } from "@/env";
 import { describeActivity } from "@/lib/activity-format";
-import { ID_PATTERN } from "@/lib/ids";
 import { mentionsToPlainText } from "@/lib/mentions";
 import type { ActivityDto } from "@/lib/types";
-import { searchInput } from "@/lib/validation";
+import { id, searchInput } from "@/lib/validation";
 import { requireCard } from "../access";
 import { listMyWorkspaces, requireBoard, requireUser, requireWorkspace } from "../auth";
 import { db } from "../db";
 import { labels as labelsTable, lists } from "../db/schema";
-import { notFound } from "../errors";
 import {
   loadAssignedCards,
   loadBoardActivity,
@@ -25,8 +23,8 @@ import {
 import { searchEverything } from "../search";
 import { defineTool } from "./tool";
 
-export const boardId = z.string().regex(ID_PATTERN, "Invalid id").describe("A board's id, from list_boards or search");
-export const cardId = z.string().regex(ID_PATTERN, "Invalid id").describe("A card's id, from get_board, search or list_my_cards");
+export const boardId = id.describe("A board's id, from list_boards or search");
+export const cardId = id.describe("A card's id, from get_board, search or list_my_cards");
 export const workspaceId = z.string().min(1).describe("A workspace's id, from list_workspaces");
 
 export const boardUrl = (board: string) => `${env.NEXT_PUBLIC_APP_URL}/b/${board}`;
@@ -75,10 +73,10 @@ export const readTools = [
     run: async (input) => {
       const { workspace } = await requireWorkspace(input.workspaceId, "board:view");
       const rows = await loadWorkspaceBoards(workspace.id);
-      return rows.map(({ id, title, updatedAt, listCount, cardCount }) => ({
+      return rows.map(({ id, title, updatedAt, cardsPerList, cardCount }) => ({
         id,
         title,
-        listCount,
+        listCount: cardsPerList.length,
         cardCount,
         lastActiveAt: updatedAt,
         url: boardUrl(id),
@@ -178,7 +176,6 @@ export const readTools = [
         db.select({ id: lists.id, title: lists.title }).from(lists).where(eq(lists.id, card.listId)),
         db.select().from(labelsTable).where(eq(labelsTable.boardId, board.id)),
       ]);
-      if (!details) throw notFound("That card");
       const names = await loadUserNames([
         ...new Set([...details.card.assigneeIds, ...details.comments.flatMap((c) => c.authorId ?? [])]),
       ]);

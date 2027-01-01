@@ -2,7 +2,9 @@ import type { BoardEvent, BoardSnapshot } from "@/lib/types";
 import {
   applyEvent,
   eventKey,
+  readRecord,
   stateFromSnapshot,
+  writeRecord,
   type BoardState,
   type HistoryEntry,
 } from "./board-state";
@@ -87,15 +89,12 @@ export class BoardStore {
    */
   replace(snapshot: BoardSnapshot) {
     this.update((current) => {
-      const next = stateFromSnapshot(snapshot);
+      const { archivedCards, archivedLists } = current;
+      let next: BoardState = { ...stateFromSnapshot(snapshot), archivedCards, archivedLists };
       for (const key of this.pending.keys()) {
-        const [kind, id] = key.split(":");
-        if (kind === "card" && current.cards[id]) next.cards[id] = current.cards[id];
-        if (kind === "list" && current.lists[id]) next.lists[id] = current.lists[id];
-        if (kind === "label" && current.labels[id]) next.labels[id] = current.labels[id];
+        const ours = readRecord(current, key);
+        if (ours) next = writeRecord(next, key, ours);
       }
-      next.archivedCards = current.archivedCards;
-      next.archivedLists = current.archivedLists;
       return next;
     });
   }
@@ -108,11 +107,6 @@ export class BoardStore {
     return () => {
       set.delete(listener);
     };
-  }
-
-  /** Lets the open card dialog refresh after our own change too. */
-  notifyCardDetails(cardId: string) {
-    for (const listener of this.detailListeners.get(cardId) ?? []) listener();
   }
 }
 

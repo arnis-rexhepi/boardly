@@ -72,7 +72,7 @@ export function NotificationList({
             <Link
               href={`/b/${n.boardId}?card=${n.cardId}` as `/b/${string}`}
               onClick={() => onOpen(n)}
-              className="flex gap-3 px-3 py-3 outline-none transition-colors hover:bg-accent/60 focus-visible:bg-accent"
+              className={cn("flex gap-3 px-3 py-3 outline-none transition-colors hover:bg-accent/60 focus-visible:bg-accent", !compact && "px-4 py-4")}
             >
               <div className="relative shrink-0">
                 {n.actor ? (

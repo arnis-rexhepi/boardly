@@ -3,8 +3,8 @@
 import { useEffect } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
+import { isTyping } from "@/lib/is-typing";
 import { useBoardContext } from "./board-provider";
-import { useBoardUi } from "./board-ui";
 
 const SHORTCUTS: { keys: string[]; label: string }[] = [
   { keys: ["⌘", "Z"], label: "Undo your last change" },
@@ -14,36 +14,25 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
   { keys: ["Space"], label: "Pick up or drop the focused card or list" },
   { keys: ["←", "→", "↑", "↓"], label: "Move a picked-up card or list" },
   { keys: ["Enter"], label: "Open the focused card" },
-  { keys: ["Esc"], label: "Close a dialog or cancel a drag" },
+  { keys: ["Esc"], label: "Close the card or cancel a drag" },
   { keys: ["?"], label: "Show this list" },
 ];
-
-/** True while the user is typing somewhere, so single-key shortcuts don't fire. */
-function isTyping(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
-}
 
 /** Board keyboard shortcuts, plus the dialog that lists them. */
 export function BoardShortcuts({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { undo, redo, isPublic } = useBoardContext();
-  const { openCardId } = useBoardUi();
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (isTyping(event.target)) return;
       const mod = event.metaKey || event.ctrlKey;
 
-      // Inside an open card, ⌘Z belongs to the text editors, not the board.
-      if (mod && event.key.toLowerCase() === "z" && !isPublic && !openCardId) {
+      const key = event.key.toLowerCase();
+
+      if (mod && (key === "z" || key === "y") && !isPublic) {
         event.preventDefault();
-        if (event.shiftKey) redo();
+        if (key === "y" || event.shiftKey) redo();
         else undo();
-        return;
-      }
-      if (mod && event.key.toLowerCase() === "y" && !isPublic && !openCardId) {
-        event.preventDefault();
-        redo();
         return;
       }
       if (mod || event.altKey) return;
@@ -51,7 +40,7 @@ export function BoardShortcuts({ open, onOpenChange }: { open: boolean; onOpenCh
         event.preventDefault();
         onOpenChange(true);
       }
-      if (event.key === "f" && !openCardId) {
+      if (event.key === "f") {
         const trigger = document.querySelector<HTMLButtonElement>('[aria-label^="Filters"]');
         if (trigger) {
           event.preventDefault();
@@ -61,7 +50,7 @@ export function BoardShortcuts({ open, onOpenChange }: { open: boolean; onOpenCh
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [undo, redo, isPublic, openCardId, onOpenChange]);
+  }, [undo, redo, isPublic, onOpenChange]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

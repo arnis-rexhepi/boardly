@@ -6,9 +6,13 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-gabarito), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
-  --font-heading: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+
+  /* The two brand colors. They stay the same in light and dark mode. */
+  --color-pine: #0e4a38;
+  --color-pink: #ffb3cf;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -30,7 +34,7 @@
   --color-ring: var(--ring);
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
-  --color-subtle: var(--subtle);
+  --color-list: var(--list);
   --color-warning: var(--warning);
   --color-success: var(--success);
 
@@ -58,64 +62,65 @@
   --shadow-lift: 0 12px 28px -8px oklch(0 0 0 / 0.22), 0 4px 10px -4px oklch(0 0 0 / 0.12);
 }
 
-/* Warm neutral "paper" palette with ink-black actions and a jade brand accent. */
+/* Boardly is pine green with a little pink. Light mode acts in pine, dark mode in pink. */
 :root {
-  --radius: 0.625rem;
-  --background: oklch(0.972 0.004 85);
-  --foreground: oklch(0.215 0.006 70);
-  --card: oklch(1 0 0);
+  --radius: 0.875rem;
+  --background: #f3f7f5;
+  --foreground: #10211b;
+  --card: #ffffff;
   --card-foreground: var(--foreground);
-  --popover: oklch(1 0 0);
+  --popover: #ffffff;
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.215 0.006 70);
-  --primary-foreground: oklch(0.985 0.003 85);
-  --secondary: oklch(0.945 0.005 85);
+  --primary: var(--color-pine);
+  --primary-foreground: #ffffff;
+  --secondary: #dfeae5;
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.948 0.005 85);
-  --muted-foreground: oklch(0.52 0.012 75);
-  --accent: oklch(0.945 0.006 85);
+  --muted: #e9f0ed;
+  --muted-foreground: #54665e;
+  --accent: #e6efeb;
   --accent-foreground: var(--foreground);
-  --subtle: oklch(0.96 0.005 85);
   --destructive: oklch(0.56 0.2 27);
-  --border: oklch(0.905 0.008 85);
-  --input: oklch(0.89 0.009 85);
-  --ring: oklch(0.55 0.1 172);
-  --brand: oklch(0.52 0.1 172);
-  --brand-foreground: oklch(0.985 0.01 172);
+  --border: #d3dfd9;
+  --input: #bfcfc7;
+  --ring: var(--color-pine);
+  --brand: var(--color-pine);
+  --brand-foreground: #ffffff;
   --warning: oklch(0.7 0.15 65);
   --success: oklch(0.58 0.13 155);
 
-  --list-bg: oklch(0.985 0.003 85 / 0.72);
-  --list-border: oklch(0.2 0.01 70 / 0.06);
+  /* Lists are see-through, so they take on the board's color. */
+  --list: oklch(1 0 0 / 0.55);
+  --board-top: 0.92;
+  --board-bottom: 0.86;
 }
 
 .dark {
-  --background: oklch(0.185 0.004 80);
-  --foreground: oklch(0.93 0.005 85);
-  --card: oklch(0.225 0.004 80);
+  --background: #0c1f19;
+  --foreground: #eaf2ee;
+  --card: #1d3d31;
   --card-foreground: var(--foreground);
-  --popover: oklch(0.235 0.004 80);
+  --popover: #1d3d31;
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.93 0.005 85);
-  --primary-foreground: oklch(0.2 0.004 80);
-  --secondary: oklch(0.27 0.005 80);
+  --primary: var(--color-pink);
+  --primary-foreground: var(--color-pine);
+  --secondary: #132c23;
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.255 0.005 80);
-  --muted-foreground: oklch(0.68 0.01 80);
-  --accent: oklch(0.28 0.005 80);
+  --muted: #183429;
+  --muted-foreground: #9db3a9;
+  --accent: #264a3c;
   --accent-foreground: var(--foreground);
-  --subtle: oklch(0.21 0.004 80);
-  --destructive: oklch(0.66 0.18 25);
-  --border: oklch(0.3 0.005 80);
-  --input: oklch(0.34 0.006 80);
-  --ring: oklch(0.7 0.1 172);
-  --brand: oklch(0.72 0.11 172);
-  --brand-foreground: oklch(0.2 0.02 172);
+  --destructive: oklch(0.7 0.17 25);
+  --border: #2a4a3d;
+  --input: #3c6152;
+  --ring: var(--color-pink);
+  --brand: var(--color-pink);
+  --brand-foreground: var(--color-pine);
   --warning: oklch(0.78 0.14 70);
   --success: oklch(0.72 0.13 155);
 
-  --list-bg: oklch(0.2 0.004 80 / 0.78);
-  --list-border: oklch(1 0 0 / 0.06);
+  --list: oklch(1 0 0 / 0.08);
+  --board-top: 0.3;
+  --board-bottom: 0.24;
 }
 
 @layer base {
@@ -124,7 +129,6 @@
   }
   html {
     @apply font-sans;
-    font-feature-settings: "ss01", "cv11";
     -webkit-tap-highlight-color: transparent;
   }
   body {
@@ -140,7 +144,7 @@
 }
 
 @layer components {
-  /* Chips for labels and covers: tinted background, readable text in both themes. */
+  /* Labels are chips (tinted, with readable text in both themes). Covers and pickers are solid swatches. */
   .chip {
     --c: var(--color-lbl-gray);
     background: color-mix(in oklch, var(--c) 18%, transparent);
@@ -161,25 +165,33 @@
   [data-color="pink"] { --c: var(--color-lbl-pink); }
   [data-color="gray"] { --c: var(--color-lbl-gray); }
 
-  /* Board backgrounds: soft tones that keep white cards readable. */
-  .board-bg { background: var(--board-bg); }
-  [data-bg="slate"] { --board-bg: linear-gradient(165deg, oklch(0.93 0.008 240), oklch(0.89 0.012 240)); --board-swatch: oklch(0.72 0.03 240); }
-  [data-bg="jade"] { --board-bg: linear-gradient(165deg, oklch(0.93 0.025 170), oklch(0.89 0.035 170)); --board-swatch: oklch(0.66 0.08 170); }
-  [data-bg="ocean"] { --board-bg: linear-gradient(165deg, oklch(0.93 0.025 245), oklch(0.88 0.04 245)); --board-swatch: oklch(0.63 0.1 245); }
-  [data-bg="dusk"] { --board-bg: linear-gradient(165deg, oklch(0.93 0.025 295), oklch(0.88 0.04 295)); --board-swatch: oklch(0.62 0.1 295); }
-  [data-bg="clay"] { --board-bg: linear-gradient(165deg, oklch(0.94 0.025 50), oklch(0.89 0.04 50)); --board-swatch: oklch(0.68 0.09 50); }
-  [data-bg="sand"] { --board-bg: linear-gradient(165deg, oklch(0.95 0.025 90), oklch(0.91 0.04 90)); --board-swatch: oklch(0.76 0.08 90); }
-  [data-bg="moss"] { --board-bg: linear-gradient(165deg, oklch(0.94 0.03 130), oklch(0.89 0.045 130)); --board-swatch: oklch(0.67 0.09 130); }
-  [data-bg="plum"] { --board-bg: linear-gradient(165deg, oklch(0.94 0.025 350), oklch(0.89 0.04 350)); --board-swatch: oklch(0.64 0.1 350); }
-
-  .dark [data-bg="slate"], [data-bg="slate"]:is(.dark *) { --board-bg: linear-gradient(165deg, oklch(0.25 0.012 240), oklch(0.21 0.01 240)); }
-  .dark [data-bg="jade"], [data-bg="jade"]:is(.dark *) { --board-bg: linear-gradient(165deg, oklch(0.26 0.03 170), oklch(0.21 0.02 170)); }
-  .dark [data-bg="ocean"], [data-bg="ocean"]:is(.dark *) { --board-bg: linear-gradient(165deg, oklch(0.26 0.04 245), oklch(0.21 0.03 245)); }
-  .dark [data-bg="dusk"], [data-bg="dusk"]:is(.dark *) { --board-bg: linear-gradient(165deg, oklch(0.26 0.04 295), oklch(0.21 0.03 295)); }
-  .dark [data-bg="clay"], [data-bg="clay"]:is(.dark *) { --board-bg: linear-gradient(165deg, oklch(0.27 0.035 50), oklch(0.22 0.025 50)); }
-  .dark [data-bg="sand"], [data-bg="sand"]:is(.dark *) { --board-bg: linear-gradient(165deg, oklch(0.27 0.03 90), oklch(0.22 0.02 90)); }
-  .dark [data-bg="moss"], [data-bg="moss"]:is(.dark *) { --board-bg: linear-gradient(165deg, oklch(0.26 0.035 130), oklch(0.21 0.025 130)); }
-  .dark [data-bg="plum"], [data-bg="plum"]:is(.dark *) { --board-bg: linear-gradient(165deg, oklch(0.26 0.035 350), oklch(0.21 0.025 350)); }
+  /* Board backgrounds: one hue each, light or dark with the theme. */
+  .board-bg {
+    background: linear-gradient(
+      165deg,
+      oklch(var(--board-top) calc(0.035 * var(--board-tint, 1)) var(--board-hue)),
+      oklch(var(--board-bottom) calc(0.055 * var(--board-tint, 1)) var(--board-hue))
+    );
+  }
+  [data-bg="slate"] { --board-hue: 240; --board-tint: 0.3; }
+  [data-bg="jade"] { --board-hue: 170; }
+  [data-bg="ocean"] { --board-hue: 245; }
+  [data-bg="dusk"] { --board-hue: 295; }
+  [data-bg="clay"] { --board-hue: 50; }
+  [data-bg="sand"] { --board-hue: 90; }
+  [data-bg="moss"] { --board-hue: 130; }
+  [data-bg="plum"] { --board-hue: 350; }
+  /* In dark mode, everything on the board takes its color too. Green would clash with it. */
+  .dark .board-colors {
+    --on-board: calc(0.035 * var(--board-tint, 1)) var(--board-hue);
+    --card: oklch(0.37 var(--on-board));
+    --secondary: oklch(0.46 var(--on-board));
+    --muted: oklch(0.43 var(--on-board));
+    --accent: oklch(0.48 var(--on-board));
+    --border: oklch(0.49 var(--on-board));
+    --input: oklch(0.58 var(--on-board));
+    --muted-foreground: oklch(0.78 0.02 var(--board-hue));
+  }
 
   /* Sticky note colors for the whiteboard. */
   [data-note="yellow"] { --note: oklch(0.94 0.09 95); }
@@ -201,7 +213,6 @@
   @apply text-sm leading-relaxed outline-none;
 }
 .prose-editor :where(p) { @apply my-1.5; }
-.prose-editor :where(h1) { @apply mt-4 mb-2 text-lg font-semibold tracking-tight; }
 .prose-editor :where(h2) { @apply mt-3 mb-1.5 text-base font-semibold; }
 .prose-editor :where(h3) { @apply mt-3 mb-1 text-sm font-semibold; }
 .prose-editor :where(ul) { @apply my-1.5 list-disc pl-5; }
@@ -252,5 +263,12 @@
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* Clerk's forms have a fixed width. Inside one of our own cards they take the card's width instead. */
+@utility fill-with-clerk {
+  & :is(.cl-rootBox, .cl-cardBox) {
+    width: 100%;
   }
 }

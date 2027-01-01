@@ -10,11 +10,13 @@ export const liveblocks = env.LIVEBLOCKS_SECRET_KEY
   ? new Liveblocks({ secret: env.LIVEBLOCKS_SECRET_KEY })
   : null;
 
+/** Liveblocks answers 404 for a room nobody has ever opened, so there is no one to tell. */
+const isUnopenedRoom = (error: unknown) => error instanceof LiveblocksError && error.status === 404;
+
 /**
  * Tells everyone viewing the board about a saved change.
  * Runs after the response is sent, so the person who made the change never
- * waits on it. If nobody is in the room yet, Liveblocks answers 404 and
- * there is simply no one to tell.
+ * waits on it.
  */
 export function broadcast(boardId: string, ...events: BoardEvent[]) {
   if (!liveblocks || events.length === 0) return;
@@ -24,7 +26,7 @@ export function broadcast(boardId: string, ...events: BoardEvent[]) {
       try {
         await client.broadcastEvent(boardRoomId(boardId), event);
       } catch (error) {
-        if (error instanceof LiveblocksError && error.status === 404) return;
+        if (isUnopenedRoom(error)) return;
         console.error("[liveblocks] broadcast failed", error);
       }
     }
@@ -45,12 +47,9 @@ export function announceAccessChange(boardIds: string[], userId: string | null) 
       rooms.map((room) => client.broadcastEvent(room, { type: "access.changed", userId })),
     );
     for (const result of results) {
-      // A 404 means nobody has ever opened that room.
-      if (result.status === "rejected" && !(result.reason instanceof LiveblocksError && result.reason.status === 404)) {
+      if (result.status === "rejected" && !isUnopenedRoom(result.reason)) {
         console.error("[liveblocks] access change not announced", result.reason);
       }
     }
   });
 }
-
-export { colorForUser } from "@/lib/colors";

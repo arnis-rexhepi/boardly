@@ -3,6 +3,7 @@
  * the actual colors live in CSS (globals.css) so dark mode can adjust them.
  */
 
+/** Used for labels and for card covers. */
 export const LABEL_COLORS = [
   "green",
   "yellow",
@@ -29,8 +30,6 @@ export const BOARD_BACKGROUNDS = [
 ] as const;
 export type BoardBackground = (typeof BOARD_BACKGROUNDS)[number];
 
-export const COVER_COLORS = LABEL_COLORS;
-
 export const NOTE_COLORS = ["yellow", "pink", "blue", "green", "purple", "orange"] as const;
 export type NoteColor = (typeof NOTE_COLORS)[number];
 
@@ -44,6 +43,7 @@ export const LIMITS = {
   checklistTitle: 120,
   checklistItem: 300,
   comment: 5000,
+  note: 1000,
   descriptionText: 50_000,
   attachmentBytes: 16 * 1024 * 1024,
 } as const;

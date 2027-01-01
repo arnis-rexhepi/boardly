@@ -6,7 +6,7 @@ import { AppError } from "../errors";
 import type { AgentTool } from "./tool";
 
 /** What one person's agents may do per minute, all together. */
-export const AGENT_LIMITS = { requests: 60, changes: 30 };
+const AGENT_LIMITS = { requests: 60, changes: 30 };
 
 /**
  * Counts a request and refuses it when the person's agents have done too much

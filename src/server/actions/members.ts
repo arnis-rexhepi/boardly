@@ -8,7 +8,7 @@ import { env } from "@/env";
 import type { Role } from "@/lib/permissions";
 import type { ActionResult } from "@/lib/types";
 import { changeRoleInput, inviteMembersInput, removeMemberInput, revokeInvitationInput } from "@/lib/validation";
-import { requireWorkspace } from "../auth";
+import { membershipOf, requireWorkspace } from "../auth";
 import { db } from "../db";
 import { boards, invitations, memberships, users } from "../db/schema";
 import { AppError, forbidden, parse, runAction } from "../errors";
@@ -106,21 +106,27 @@ export async function revokeInvitation(input: unknown): Promise<ActionResult<{ i
   });
 }
 
-async function adminCount(workspaceId: string) {
-  const rows = await db
-    .select({ userId: memberships.userId })
-    .from(memberships)
-    .where(and(eq(memberships.workspaceId, workspaceId), eq(memberships.role, "admin")));
-  return rows.length;
+/** Someone's membership of a workspace. */
+async function findMember(workspaceId: string, userId: string) {
+  const [member] = await db.select().from(memberships).where(membershipOf(workspaceId, userId));
+  if (!member) throw new AppError("NOT_FOUND", "That person isn't in this workspace.");
+  return member;
 }
 
-/** Every board in a workspace that people may have open. */
-async function boardIdsOf(workspaceId: string): Promise<string[]> {
-  const rows = await db
+/** Stops the last admin from leaving or losing the role. */
+async function requireAnotherAdmin(workspaceId: string) {
+  const admins = await db.$count(memberships, and(eq(memberships.workspaceId, workspaceId), eq(memberships.role, "admin")));
+  if (admins <= 1) throw new AppError("INVALID", "A workspace needs at least one admin. Promote someone else first.");
+}
+
+/** Updates every page that someone's new or lost access affects, including the boards they have open. */
+async function applyAccessChange(workspace: { id: string; slug: string }, userId: string) {
+  const open = await db
     .select({ id: boards.id })
     .from(boards)
-    .where(and(eq(boards.workspaceId, workspaceId), isNull(boards.archivedAt)));
-  return rows.map((row) => row.id);
+    .where(and(eq(boards.workspaceId, workspace.id), isNull(boards.archivedAt)));
+  announceAccessChange(open.map((board) => board.id), userId);
+  revalidatePath(`/w/${workspace.slug}/members`);
 }
 
 /** Changes a member's role. A workspace always keeps at least one admin. */
@@ -128,15 +134,9 @@ export async function changeMemberRole(input: unknown): Promise<ActionResult<{ r
   return runAction(async () => {
     const data = parse(changeRoleInput, input);
     const { workspace } = await requireWorkspace(data.workspaceId, "workspace:manage");
-    const [member] = await db
-      .select()
-      .from(memberships)
-      .where(and(eq(memberships.workspaceId, workspace.id), eq(memberships.userId, data.userId)));
-    if (!member) throw new AppError("NOT_FOUND", "That person isn't in this workspace.");
+    const member = await findMember(workspace.id, data.userId);
     if (member.role === data.role) return { role: data.role };
-    if (member.role === "admin" && (await adminCount(workspace.id)) <= 1) {
-      throw new AppError("INVALID", "A workspace needs at least one admin. Promote someone else first.");
-    }
+    if (member.role === "admin") await requireAnotherAdmin(workspace.id);
 
     // Clerk only knows admin vs member, so only call it when that changes.
     if ((member.role === "admin") !== (data.role === "admin")) {
@@ -147,12 +147,8 @@ export async function changeMemberRole(input: unknown): Promise<ActionResult<{ r
         role: clerkRoleFor(data.role),
       });
     }
-    await db
-      .update(memberships)
-      .set({ role: data.role })
-      .where(and(eq(memberships.workspaceId, workspace.id), eq(memberships.userId, data.userId)));
-    announceAccessChange(await boardIdsOf(workspace.id), data.userId);
-    revalidatePath(`/w/${workspace.slug}/members`);
+    await db.update(memberships).set({ role: data.role }).where(membershipOf(workspace.id, data.userId));
+    await applyAccessChange(workspace, data.userId);
     return { role: data.role };
   });
 }
@@ -165,22 +161,13 @@ export async function removeMember(input: unknown): Promise<ActionResult<{ userI
     const leaving = data.userId === user.id;
     if (!leaving && role !== "admin") throw forbidden("Only admins can remove people.");
 
-    const [member] = await db
-      .select()
-      .from(memberships)
-      .where(and(eq(memberships.workspaceId, workspace.id), eq(memberships.userId, data.userId)));
-    if (!member) throw new AppError("NOT_FOUND", "That person isn't in this workspace.");
-    if (member.role === "admin" && (await adminCount(workspace.id)) <= 1) {
-      throw new AppError("INVALID", "A workspace needs at least one admin. Promote someone else first.");
-    }
+    const member = await findMember(workspace.id, data.userId);
+    if (member.role === "admin") await requireAnotherAdmin(workspace.id);
 
     const client = await clerkClient();
     await client.organizations.deleteOrganizationMembership({ organizationId: workspace.id, userId: data.userId });
-    await db
-      .delete(memberships)
-      .where(and(eq(memberships.workspaceId, workspace.id), eq(memberships.userId, data.userId)));
-    announceAccessChange(await boardIdsOf(workspace.id), data.userId);
-    revalidatePath(`/w/${workspace.slug}/members`);
+    await db.delete(memberships).where(membershipOf(workspace.id, data.userId));
+    await applyAccessChange(workspace, data.userId);
     return { userId: data.userId, left: leaving };
   });
 }

@@ -2,6 +2,7 @@
 
 import { KanbanSquareIcon, MoreHorizontalIcon, Trash2Icon } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
+import { ColorPicker } from "@/components/shared/color-picker";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -11,7 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { NOTE_COLORS, type NoteColor } from "@/lib/constants";
+import { LIMITS, NOTE_COLORS, type NoteColor } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import type { Note } from "@/liveblocks.config";
 
@@ -113,7 +114,7 @@ export const StickyNote = memo(function StickyNote({
         }
       }}
       className={cn(
-        "group/note absolute flex flex-col rounded-[3px] bg-(--note) text-[oklch(0.25_0.02_80)] shadow-[0_1px_1px_oklch(0_0_0/0.08),0_8px_20px_-10px_oklch(0_0_0/0.35)] outline-none select-none",
+        "group/note absolute flex flex-col rounded-xl bg-(--note) text-[oklch(0.25_0.02_80)] shadow-[0_1px_1px_oklch(0_0_0/0.08),0_8px_20px_-10px_oklch(0_0_0/0.35)] ring-1 ring-black/5 outline-none select-none",
         editable && !editing && "cursor-grab active:cursor-grabbing",
         selected && "ring-2 ring-foreground/70",
         "focus-visible:ring-2 focus-visible:ring-ring",
@@ -128,45 +129,24 @@ export const StickyNote = memo(function StickyNote({
     >
       <div className="flex h-7 items-center justify-end px-1 opacity-0 transition-opacity group-hover/note:opacity-100 group-focus-within/note:opacity-100">
         {editable ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label="Note options"
-                className="text-current hover:bg-black/10"
-                onPointerDown={(e) => e.stopPropagation()}
-              >
-                <MoreHorizontalIcon />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuLabel className="text-xs text-muted-foreground">Color</DropdownMenuLabel>
-              <div className="flex gap-1.5 px-2 pb-2">
-                {NOTE_COLORS.map((color) => (
-                  <button
-                    key={color}
-                    type="button"
-                    data-note={color}
-                    aria-label={`${color} note`}
-                    aria-pressed={note.color === color}
-                    onClick={() => onColorChange(id, color)}
-                    className={cn(
-                      "size-6 rounded-full bg-(--note) ring-1 ring-black/10",
-                      note.color === color && "ring-2 ring-foreground",
-                    )}
-                  />
-                ))}
-              </div>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => onTurnIntoCard(id)} disabled={!note.text.trim()}>
-                <KanbanSquareIcon /> Turn into card
-              </DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" onSelect={() => onDelete(id)}>
-                <Trash2Icon /> Delete note
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <NoteMenu>
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Color</DropdownMenuLabel>
+            <ColorPicker
+              label="Note color"
+              kind="note"
+              colors={NOTE_COLORS}
+              value={note.color}
+              onChange={(color) => onColorChange(id, color)}
+              className="gap-1.5 px-2 pt-0.5 pb-2"
+            />
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => onTurnIntoCard(id)} disabled={!note.text.trim()}>
+              <KanbanSquareIcon /> Turn into card
+            </DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onSelect={() => onDelete(id)}>
+              <Trash2Icon /> Delete note
+            </DropdownMenuItem>
+          </NoteMenu>
         ) : null}
       </div>
 
@@ -174,7 +154,7 @@ export const StickyNote = memo(function StickyNote({
         <textarea
           ref={textarea}
           value={note.text}
-          maxLength={1000}
+          maxLength={LIMITS.note}
           onChange={(e) => onTextChange(id, e.target.value)}
           onBlur={() => setEditing(false)}
           onKeyDown={(e) => {
@@ -196,3 +176,23 @@ export const StickyNote = memo(function StickyNote({
     </div>
   );
 });
+
+const stop = (event: React.SyntheticEvent) => event.stopPropagation();
+
+/** The "…" menu of a note. What happens in it must not reach the note, which would start a drag or open for writing. */
+function NoteMenu({ children }: { children: React.ReactNode }) {
+  return (
+    <div onPointerDown={stop} onDoubleClick={stop} onKeyDown={stop}>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-xs" aria-label="Note options" className="text-current hover:bg-black/10">
+            <MoreHorizontalIcon />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52">
+          {children}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, desc, eq, gte, inArray, isNull, max, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, max, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { sortByPosition } from "@/lib/ordering";
 import type {
@@ -36,6 +36,7 @@ import {
   type LabelRow,
   type ListRow,
 } from "./db/schema";
+import { notFound } from "./errors";
 
 const iso = (date: Date | null) => (date ? date.toISOString() : null);
 
@@ -93,11 +94,7 @@ export async function loadCardSummaries(
   filter: { boardId: string } | { cardIds: string[] },
 ): Promise<CardSummary[]> {
   const where =
-    "boardId" in filter
-      ? and(eq(cards.boardId, filter.boardId), isNull(cards.archivedAt))
-      : filter.cardIds.length > 0
-        ? inArray(cards.id, filter.cardIds)
-        : sql`false`;
+    "boardId" in filter ? and(eq(cards.boardId, filter.boardId), isNull(cards.archivedAt)) : inArray(cards.id, filter.cardIds);
 
   const rows = await tx.select().from(cards).where(where);
   if (rows.length === 0) return [];
@@ -109,7 +106,7 @@ export async function loadCardSummaries(
     tx
       .select({
         cardId: checklists.cardId,
-        total: sql<number>`count(${checklistItems.id})::int`,
+        total: count(checklistItems.id),
         done: sql<number>`count(${checklistItems.id}) filter (where ${checklistItems.done})::int`,
       })
       .from(checklists)
@@ -117,7 +114,7 @@ export async function loadCardSummaries(
       .where(inArray(checklists.cardId, ids))
       .groupBy(checklists.cardId),
     tx
-      .select({ cardId: comments.cardId, count: sql<number>`count(*)::int` })
+      .select({ cardId: comments.cardId, count: count() })
       .from(comments)
       .where(inArray(comments.cardId, ids))
       .groupBy(comments.cardId),
@@ -127,14 +124,9 @@ export async function loadCardSummaries(
       .where(inArray(attachments.cardId, ids)),
   ]);
 
-  const group = <T extends { cardId: string }>(items: T[]) => {
-    const map = new Map<string, T[]>();
-    for (const item of items) map.set(item.cardId, [...(map.get(item.cardId) ?? []), item]);
-    return map;
-  };
-  const labelsByCard = group(labelRows);
-  const assigneesByCard = group(assigneeRows);
-  const attachmentsByCard = group(attachmentRows);
+  const labelsByCard = Map.groupBy(labelRows, (row) => row.cardId);
+  const assigneesByCard = Map.groupBy(assigneeRows, (row) => row.cardId);
+  const attachmentsByCard = Map.groupBy(attachmentRows, (row) => row.cardId);
   const checklistByCard = new Map(checklistRows.map((r) => [r.cardId, r]));
   const commentsByCard = new Map(commentRows.map((r) => [r.cardId, r.count]));
 
@@ -162,14 +154,16 @@ export async function loadCardSummaries(
   });
 }
 
-/** Loads one card's summary (archived cards included); null when it doesn't exist. */
-export async function loadCardSummary(tx: Tx, cardId: string): Promise<CardSummary | null> {
+/** Loads one card's summary, archived cards included. */
+export async function loadCardSummary(tx: Tx, cardId: string): Promise<CardSummary> {
   const [summary] = await loadCardSummaries(tx, { cardIds: [cardId] });
-  return summary ?? null;
+  if (!summary) throw notFound("That card");
+  return summary;
 }
 
+/** Everyone in a workspace, by name. */
 export async function loadWorkspaceMembers(workspaceId: string): Promise<Member[]> {
-  const rows = await db
+  return db
     .select({
       id: users.id,
       name: users.name,
@@ -181,7 +175,6 @@ export async function loadWorkspaceMembers(workspaceId: string): Promise<Member[
     .innerJoin(users, eq(users.id, memberships.userId))
     .where(eq(memberships.workspaceId, workspaceId))
     .orderBy(asc(users.name));
-  return rows;
 }
 
 /** Everything needed to render a board. `me` is null for public (logged-out) viewers. */
@@ -225,13 +218,13 @@ function toActivityDto(row: typeof activities.$inferSelect): ActivityDto {
   };
 }
 
-/** Full details of one card for the card dialog. */
-export async function loadCardDetails(cardId: string): Promise<CardDetails | null> {
+/** Everything on one card, for its open panel. */
+export async function loadCardDetails(cardId: string): Promise<CardDetails> {
   const [card] = await db.select().from(cards).where(eq(cards.id, cardId));
-  if (!card) return null;
-  const [summary] = await loadCardSummaries(db, { cardIds: [cardId] });
+  if (!card) throw notFound("That card");
 
-  const [checklistRows, itemRows, attachmentRows, commentRows, reactionRows, activityRows] = await Promise.all([
+  const [summary, checklistRows, itemRows, attachmentRows, commentRows, reactionRows, activityRows] = await Promise.all([
+    loadCardSummary(db, cardId),
     db.select().from(checklists).where(eq(checklists.cardId, cardId)),
     db
       .select({ item: checklistItems })
@@ -254,29 +247,25 @@ export async function loadCardDetails(cardId: string): Promise<CardDetails | nul
       .limit(50),
   ]);
 
-  const reactionsByComment = new Map<string, Map<string, string[]>>();
-  for (const { reaction } of reactionRows) {
-    const byEmoji = reactionsByComment.get(reaction.commentId) ?? new Map<string, string[]>();
-    byEmoji.set(reaction.emoji, [...(byEmoji.get(reaction.emoji) ?? []), reaction.userId]);
-    reactionsByComment.set(reaction.commentId, byEmoji);
-  }
+  const itemsByChecklist = Map.groupBy(itemRows, ({ item }) => item.checklistId);
+  const reactionsByComment = Map.groupBy(reactionRows, ({ reaction }) => reaction.commentId);
 
   return {
     card: {
       ...summary,
       descriptionText: card.descriptionText,
-      descriptionJson: card.descriptionJson,
-      createdAt: card.createdAt.toISOString(),
-      createdById: card.createdById,
       archived: card.archivedAt !== null,
     },
     checklists: sortByPosition(checklistRows).map((checklist) => ({
       id: checklist.id,
       title: checklist.title,
       position: checklist.position,
-      items: sortByPosition(itemRows.map((r) => r.item).filter((i) => i.checklistId === checklist.id)).map(
-        (i) => ({ id: i.id, text: i.text, done: i.done, position: i.position }),
-      ),
+      items: sortByPosition((itemsByChecklist.get(checklist.id) ?? []).map((row) => row.item)).map((i) => ({
+        id: i.id,
+        text: i.text,
+        done: i.done,
+        position: i.position,
+      })),
     })),
     attachments: attachmentRows.map((a) => ({
       id: a.id,
@@ -293,9 +282,9 @@ export async function loadCardDetails(cardId: string): Promise<CardDetails | nul
       body: c.body,
       createdAt: c.createdAt.toISOString(),
       editedAt: iso(c.editedAt),
-      reactions: [...(reactionsByComment.get(c.id) ?? new Map()).entries()].map(([emoji, userIds]) => ({
+      reactions: [...Map.groupBy(reactionsByComment.get(c.id) ?? [], ({ reaction }) => reaction.emoji)].map(([emoji, rows]) => ({
         emoji,
-        userIds,
+        userIds: rows.map((row) => row.reaction.userId),
       })),
     })),
     activity: activityRows.map(toActivityDto),
@@ -319,13 +308,13 @@ export async function loadArchived(boardId: string) {
     db
       .select({ id: cards.id, title: cards.title, listId: cards.listId, archivedAt: cards.archivedAt })
       .from(cards)
-      .where(and(eq(cards.boardId, boardId), sql`${cards.archivedAt} is not null`))
+      .where(and(eq(cards.boardId, boardId), isNotNull(cards.archivedAt)))
       .orderBy(desc(cards.archivedAt))
       .limit(100),
     db
       .select({ id: lists.id, title: lists.title, archivedAt: lists.archivedAt })
       .from(lists)
-      .where(and(eq(lists.boardId, boardId), sql`${lists.archivedAt} is not null`))
+      .where(and(eq(lists.boardId, boardId), isNotNull(lists.archivedAt)))
       .orderBy(desc(lists.archivedAt)),
   ]);
   return {
@@ -334,35 +323,29 @@ export async function loadArchived(boardId: string) {
   };
 }
 
-
 export type BoardTile = {
   id: string;
   title: string;
   background: string;
   updatedAt: string;
-  listCount: number;
+  /** How many cards each list has, in the order of the lists. */
+  cardsPerList: number[];
   cardCount: number;
 };
 
 /** Boards of a workspace with small counts, newest activity first. */
 export async function loadWorkspaceBoards(workspaceId: string): Promise<BoardTile[]> {
   const active = and(eq(boards.workspaceId, workspaceId), isNull(boards.archivedAt));
-  const [rows, listCounts, cardCounts, activity] = await Promise.all([
+  const [rows, listCounts, activity] = await Promise.all([
     db.select().from(boards).where(active),
     db
-      .select({ boardId: lists.boardId, count: count() })
+      .select({ boardId: lists.boardId, cards: count(cards.id) })
       .from(lists)
       .innerJoin(boards, eq(boards.id, lists.boardId))
+      .leftJoin(cards, and(eq(cards.listId, lists.id), isNull(cards.archivedAt)))
       .where(and(active, isNull(lists.archivedAt)))
-      .groupBy(lists.boardId),
-    // Cards in an archived list are hidden on the board, so they don't count here either.
-    db
-      .select({ boardId: cards.boardId, count: count() })
-      .from(cards)
-      .innerJoin(boards, eq(boards.id, cards.boardId))
-      .innerJoin(lists, eq(lists.id, cards.listId))
-      .where(and(active, isNull(cards.archivedAt), isNull(lists.archivedAt)))
-      .groupBy(cards.boardId),
+      .groupBy(lists.id)
+      .orderBy(asc(lists.position)),
     db
       .select({ boardId: activities.boardId, last: max(activities.createdAt) })
       .from(activities)
@@ -370,20 +353,20 @@ export async function loadWorkspaceBoards(workspaceId: string): Promise<BoardTil
       .where(active)
       .groupBy(activities.boardId),
   ]);
-  const listsOf = new Map(listCounts.map((r) => [r.boardId, r.count]));
-  const cardsOf = new Map(cardCounts.map((r) => [r.boardId, r.count]));
+  const listsOf = Map.groupBy(listCounts, (list) => list.boardId);
   const lastOf = new Map(activity.map((r) => [r.boardId, r.last]));
 
   return rows
     .map((board) => {
       const last = lastOf.get(board.id) ?? board.updatedAt;
+      const cardsPerList = (listsOf.get(board.id) ?? []).map((list) => list.cards);
       return {
         id: board.id,
         title: board.title,
         background: board.background,
         updatedAt: (last > board.updatedAt ? last : board.updatedAt).toISOString(),
-        listCount: listsOf.get(board.id) ?? 0,
-        cardCount: cardsOf.get(board.id) ?? 0,
+        cardsPerList,
+        cardCount: cardsPerList.reduce((sum, cards) => sum + cards, 0),
       };
     })
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -392,7 +375,7 @@ export async function loadWorkspaceBoards(workspaceId: string): Promise<BoardTil
 /** Someone's latest notifications and how many are unread. */
 export async function loadNotifications(userId: string): Promise<{ items: NotificationDto[]; unread: number }> {
   const actor = alias(users, "actor");
-  const [rows, [{ unread }]] = await Promise.all([
+  const [rows, unread] = await Promise.all([
     db
       .select({ n: notifications, actorId: actor.id, actorName: actor.name, actorImage: actor.imageUrl })
       .from(notifications)
@@ -400,10 +383,7 @@ export async function loadNotifications(userId: string): Promise<{ items: Notifi
       .where(eq(notifications.userId, userId))
       .orderBy(desc(notifications.createdAt))
       .limit(50),
-    db
-      .select({ unread: sql<number>`count(*)::int` })
-      .from(notifications)
-      .where(and(eq(notifications.userId, userId), isNull(notifications.readAt))),
+    db.$count(notifications, and(eq(notifications.userId, userId), isNull(notifications.readAt))),
   ]);
 
   return {
@@ -415,7 +395,7 @@ export async function loadNotifications(userId: string): Promise<{ items: Notifi
       boardId: n.boardId,
       cardId: n.cardId,
       data: n.data,
-      readAt: n.readAt?.toISOString() ?? null,
+      readAt: iso(n.readAt),
       createdAt: n.createdAt.toISOString(),
     })),
   };

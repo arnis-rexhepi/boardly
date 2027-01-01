@@ -15,7 +15,7 @@ const FIELD_PREFIX = descriptionField("");
  * Copies card descriptions from Liveblocks (where people edit them together)
  * into Postgres, so search, emails and the public page can use them.
  *
- * Runs from the Liveblocks webhook in production and when a card dialog closes,
+ * Runs from the Liveblocks webhook in production and when an open card is closed,
  * so it also works locally where webhooks can't reach the dev server.
  * Returns the ids of cards whose description changed.
  */

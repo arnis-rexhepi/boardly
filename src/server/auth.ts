@@ -9,8 +9,12 @@ import { db } from "./db";
 import { boards, invitations, memberships, users, workspaces, type UserRow } from "./db/schema";
 import { AppError, forbidden, notFound } from "./errors";
 
+/** Matches one person's membership of one workspace. */
+export const membershipOf = (workspaceId: string, userId: string) =>
+  and(eq(memberships.workspaceId, workspaceId), eq(memberships.userId, userId));
+
 /** Picks a readable display name from a Clerk user. */
-export function displayName(user: Pick<User, "fullName" | "username" | "primaryEmailAddress">): string {
+function displayName(user: Pick<User, "fullName" | "username" | "primaryEmailAddress">): string {
   return (
     user.fullName?.trim() ||
     user.username ||
@@ -20,12 +24,13 @@ export function displayName(user: Pick<User, "fullName" | "username" | "primaryE
 }
 
 /** Copies a Clerk user into our users table so we can join on names and avatars. */
-export async function upsertUserFromClerk(user: User): Promise<UserRow> {
+async function upsertUserFromClerk(user: User): Promise<UserRow> {
   const values = {
     id: user.id,
     email: user.primaryEmailAddress?.emailAddress ?? user.emailAddresses[0]?.emailAddress ?? "",
     name: displayName(user),
-    imageUrl: user.imageUrl || null,
+    // Clerk makes up a picture for people without a photo. We show initials instead.
+    imageUrl: user.hasImage ? user.imageUrl : null,
   };
   const [row] = await db
     .insert(users)
@@ -36,11 +41,10 @@ export async function upsertUserFromClerk(user: User): Promise<UserRow> {
 }
 
 /** Copies a Clerk organization into our workspaces table. */
-export async function upsertWorkspaceFromClerk(org: Pick<Organization, "id" | "slug" | "name" | "imageUrl">) {
-  const values = { id: org.id, slug: org.slug || org.id, name: org.name, imageUrl: org.imageUrl || null };
+export async function upsertWorkspaceFromClerk(org: Pick<Organization, "id" | "slug" | "name" | "imageUrl" | "hasImage">) {
+  const values = { id: org.id, slug: org.slug || org.id, name: org.name, imageUrl: org.hasImage ? org.imageUrl : null };
   await db.insert(workspaces).values(values).onConflictDoUpdate({ target: workspaces.id, set: values });
 }
-
 
 // We only ask Clerk when someone has no access yet, and not on every such request.
 // Keep the wait short: until it passes, someone who just joined sees "page not found".
@@ -82,7 +86,7 @@ export async function syncOneMembership(workspaceId: string, user: Pick<UserRow,
   const [existing] = await db
     .select({ role: memberships.role })
     .from(memberships)
-    .where(and(eq(memberships.workspaceId, workspaceId), eq(memberships.userId, user.id)));
+    .where(membershipOf(workspaceId, user.id));
   const [invite] = await db
     .select({ id: invitations.id, role: invitations.role })
     .from(invitations)
@@ -125,10 +129,7 @@ export async function requireUser(): Promise<UserRow> {
 /** The user's role in a workspace, or null if they aren't a member. */
 export const getRole = cache(async (userId: string, workspaceId: string): Promise<Role | null> => {
   const read = async () => {
-    const [row] = await db
-      .select({ role: memberships.role })
-      .from(memberships)
-      .where(and(eq(memberships.workspaceId, workspaceId), eq(memberships.userId, userId)));
+    const [row] = await db.select({ role: memberships.role }).from(memberships).where(membershipOf(workspaceId, userId));
     return row?.role ?? null;
   };
   const role = await read();
@@ -177,7 +178,7 @@ export async function requireBoard(boardId: string, action: Action) {
   return { user, board, role };
 }
 
-/** All workspaces the user belongs to, for the workspace switcher and search. */
+/** All workspaces the user belongs to, for the workspace switcher. */
 export async function listMyWorkspaces(userId: string) {
   return db
     .select({
@@ -201,4 +202,3 @@ export async function myWorkspaceIds(userId: string): Promise<string[]> {
     .where(eq(memberships.userId, userId));
   return rows.map((r) => r.id);
 }
-

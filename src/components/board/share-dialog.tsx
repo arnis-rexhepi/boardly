@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { setBoardSharing } from "@/server/actions/boards";
 import { useBoard, useBoardContext, useCan } from "./board-provider";
@@ -62,12 +63,12 @@ export function ShareDialog({ open, onOpenChange }: { open: boolean; onOpenChang
 
         {url ? (
           <div className="flex gap-2">
-            <input
+            <Input
               readOnly
               value={url}
               aria-label="Public link"
               onFocus={(e) => e.target.select()}
-              className="h-9 min-w-0 flex-1 rounded-md border bg-muted/50 px-3 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+              className="bg-muted/50 font-mono"
             />
             <Button onClick={() => void copy()} variant="outline">
               {copied ? <CheckIcon /> : <CopyIcon />}

@@ -35,10 +35,8 @@ export async function updateLabel(input: unknown): Promise<ActionResult<LabelDto
     const { user, label, board } = await requireLabel(data.labelId, "board:edit");
     const [row] = await db
       .update(labels)
-      .set({
-        ...(data.name !== undefined && { name: data.name }),
-        ...(data.color !== undefined && { color: data.color }),
-      })
+      // Fields that weren't sent are undefined, which Drizzle skips.
+      .set({ name: data.name, color: data.color })
       .where(eq(labels.id, label.id))
       .returning();
     const dto = toLabelDto(row);

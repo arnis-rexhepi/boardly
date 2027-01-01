@@ -16,6 +16,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { fetchJson } from "@/lib/fetch-json";
 import type { SearchResult } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 /** Highlights the «matched» parts of a search snippet returned by Postgres. */
 function Snippet({ text }: { text: string }) {
@@ -35,8 +36,8 @@ function Snippet({ text }: { text: string }) {
   );
 }
 
-/** ⌘K search across every board and card you can see. */
-export function SearchCommand() {
+/** ⌘K search across every board and card you can see. `compact` shows only the icon. */
+export function SearchCommand({ compact = false }: { compact?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -81,20 +82,25 @@ export function SearchCommand() {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="hidden h-8 w-56 items-center gap-2 rounded-md border bg-card px-2.5 text-sm text-muted-foreground shadow-card outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:flex"
-      >
-        <SearchIcon className="size-4" />
-        <span className="flex-1 text-left">Search</span>
-        <Kbd>⌘K</Kbd>
-      </button>
+      {compact ? null : (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="hidden h-9 w-60 items-center gap-2 rounded-xl bg-white/12 px-3 text-sm outline-none transition-colors hover:bg-white/18 focus-visible:ring-2 focus-visible:ring-ring md:flex"
+        >
+          <SearchIcon className="size-4" />
+          <span className="flex-1 text-left">Search</span>
+          <Kbd>⌘K</Kbd>
+        </button>
+      )}
       <button
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Search"
-        className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground md:hidden"
+        className={cn(
+          "flex size-8 items-center justify-center rounded-lg outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring",
+          !compact && "md:hidden",
+        )}
       >
         <SearchIcon className="size-4" />
       </button>

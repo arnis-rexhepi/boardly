@@ -12,20 +12,16 @@ import {
   updateCardInput,
 } from "@/lib/validation";
 import { lockBoard, requireCard, requireList } from "../access";
-import { logActivity } from "../activity";
-import { db, type Tx } from "../db";
+import { logActivity, type ActivityEntry } from "../activity";
+import { touchCard } from "../card-changes";
+import { membershipOf } from "../auth";
+import { db } from "../db";
 import { attachments, cardAssignees, cardLabels, cards, labels, lists, memberships } from "../db/schema";
 import { syncDescriptions } from "../description-sync";
 import { AppError, notFound, parse, runAction } from "../errors";
 import { broadcast } from "../liveblocks";
 import { createNotifications, queueNotificationEmails } from "../notify";
 import { loadCardSummary } from "../queries";
-
-async function summaryOrThrow(tx: Tx, cardId: string): Promise<CardSummary> {
-  const summary = await loadCardSummary(tx, cardId);
-  if (!summary) throw notFound("That card");
-  return summary;
-}
 
 /** Adds a card to a list, at the end or right after `afterCardId`. */
 export async function createCard(input: unknown): Promise<ActionResult<CardSummary>> {
@@ -45,16 +41,9 @@ export async function createCard(input: unknown): Promise<ActionResult<CardSumma
         .onConflictDoNothing({ target: cards.id })
         .returning({ id: cards.id });
       if (row) {
-        await logActivity(tx, {
-          workspaceId: board.workspaceId,
-          boardId: board.id,
-          cardId: data.id,
-          actorId: user.id,
-          type: "card.created",
-          data: { title: data.title, listTitle: list.title },
-        });
+        await logActivity(tx, { user, board, card: data }, { type: "card.created", data: { title: data.title, listTitle: list.title } });
       }
-      const summary = await summaryOrThrow(tx, data.id);
+      const summary = await loadCardSummary(tx, data.id);
       if (summary.boardId !== board.id) throw new AppError("CONFLICT", "That card id is taken.");
       return summary;
     });
@@ -71,7 +60,7 @@ export async function updateCard(input: unknown): Promise<ActionResult<CardSumma
     const { user, card, board } = await requireCard(data.cardId, "board:edit");
 
     const patch: Partial<typeof cards.$inferInsert> = {};
-    const activity: { type: string; data?: Record<string, unknown> }[] = [];
+    const activity: ActivityEntry[] = [];
 
     if (data.title !== undefined && data.title !== card.title) {
       patch.title = data.title;
@@ -111,17 +100,8 @@ export async function updateCard(input: unknown): Promise<ActionResult<CardSumma
       if (Object.keys(patch).length > 0) {
         await tx.update(cards).set(patch).where(eq(cards.id, card.id));
       }
-      await logActivity(
-        tx,
-        activity.map((a) => ({
-          workspaceId: board.workspaceId,
-          boardId: board.id,
-          cardId: card.id,
-          actorId: user.id,
-          ...a,
-        })),
-      );
-      return summaryOrThrow(tx, card.id);
+      await logActivity(tx, { user, board, card }, ...activity);
+      return loadCardSummary(tx, card.id);
     });
 
     broadcast(board.id, { type: "card.upserted", card: summary, actorId: user.id }, { type: "card.details", cardId: card.id, actorId: user.id });
@@ -151,16 +131,9 @@ export async function moveCard(input: unknown): Promise<ActionResult<CardSummary
 
       if (target.id !== card.listId) {
         const [from] = await tx.select({ title: lists.title }).from(lists).where(eq(lists.id, card.listId));
-        await logActivity(tx, {
-          workspaceId: board.workspaceId,
-          boardId: board.id,
-          cardId: card.id,
-          actorId: user.id,
-          type: "card.moved",
-          data: { from: from?.title, to: target.title, title: card.title },
-        });
+        await logActivity(tx, { user, board, card }, { type: "card.moved", data: { from: from?.title, to: target.title, title: card.title } });
       }
-      return summaryOrThrow(tx, card.id);
+      return loadCardSummary(tx, card.id);
     });
 
     broadcast(board.id, { type: "card.upserted", card: summary, actorId: user.id });
@@ -175,14 +148,7 @@ export async function archiveCard(input: unknown): Promise<ActionResult<{ cardId
     const { user, card, board } = await requireCard(data.cardId, "board:edit");
     await db.transaction(async (tx) => {
       await tx.update(cards).set({ archivedAt: new Date() }).where(eq(cards.id, card.id));
-      await logActivity(tx, {
-        workspaceId: board.workspaceId,
-        boardId: board.id,
-        cardId: card.id,
-        actorId: user.id,
-        type: "card.archived",
-        data: { title: card.title },
-      });
+      await logActivity(tx, { user, board, card }, { type: "card.archived", data: { title: card.title } });
     });
     broadcast(board.id, { type: "card.removed", cardId: card.id, actorId: user.id });
     return { cardId: card.id };
@@ -198,15 +164,8 @@ export async function restoreCard(input: unknown): Promise<ActionResult<CardSumm
       const [list] = await tx.select().from(lists).where(eq(lists.id, card.listId));
       if (list?.archivedAt) await tx.update(lists).set({ archivedAt: null }).where(eq(lists.id, list.id));
       await tx.update(cards).set({ archivedAt: null }).where(eq(cards.id, card.id));
-      await logActivity(tx, {
-        workspaceId: board.workspaceId,
-        boardId: board.id,
-        cardId: card.id,
-        actorId: user.id,
-        type: "card.restored",
-        data: { title: card.title },
-      });
-      return summaryOrThrow(tx, card.id);
+      await logActivity(tx, { user, board, card }, { type: "card.restored", data: { title: card.title } });
+      return loadCardSummary(tx, card.id);
     });
     broadcast(board.id, { type: "board.resync", actorId: user.id });
     return summary;
@@ -227,8 +186,8 @@ export async function toggleCardLabel(input: unknown): Promise<ActionResult<Card
       } else {
         await tx.delete(cardLabels).where(and(eq(cardLabels.cardId, card.id), eq(cardLabels.labelId, label.id)));
       }
-      await tx.update(cards).set({ updatedAt: new Date() }).where(eq(cards.id, card.id));
-      return summaryOrThrow(tx, card.id);
+      await touchCard(tx, card.id);
+      return loadCardSummary(tx, card.id);
     });
     broadcast(board.id, { type: "card.upserted", card: summary, actorId: user.id });
     return summary;
@@ -243,7 +202,7 @@ export async function toggleAssignee(input: unknown): Promise<ActionResult<CardS
     const [member] = await db
       .select({ role: memberships.role })
       .from(memberships)
-      .where(and(eq(memberships.workspaceId, board.workspaceId), eq(memberships.userId, data.userId)));
+      .where(membershipOf(board.workspaceId, data.userId));
     if (data.on && !member) throw new AppError("INVALID", "Only workspace members can be assigned.");
     if (data.on && member?.role === "guest") throw new AppError("INVALID", "Guests can only look, so they can't be assigned.");
 
@@ -256,14 +215,7 @@ export async function toggleAssignee(input: unknown): Promise<ActionResult<CardS
           .onConflictDoNothing()
           .returning();
         if (inserted.length > 0) {
-          await logActivity(tx, {
-            workspaceId: board.workspaceId,
-            boardId: board.id,
-            cardId: card.id,
-            actorId: user.id,
-            type: "card.assigned",
-            data: { userId: data.userId },
-          });
+          await logActivity(tx, { user, board, card }, { type: "card.assigned", data: { userId: data.userId } });
           notificationIds = await createNotifications(tx, [
             {
               userId: data.userId,
@@ -282,18 +234,11 @@ export async function toggleAssignee(input: unknown): Promise<ActionResult<CardS
           .where(and(eq(cardAssignees.cardId, card.id), eq(cardAssignees.userId, data.userId)))
           .returning();
         if (removed.length > 0) {
-          await logActivity(tx, {
-            workspaceId: board.workspaceId,
-            boardId: board.id,
-            cardId: card.id,
-            actorId: user.id,
-            type: "card.unassigned",
-            data: { userId: data.userId },
-          });
+          await logActivity(tx, { user, board, card }, { type: "card.unassigned", data: { userId: data.userId } });
         }
       }
-      await tx.update(cards).set({ updatedAt: new Date() }).where(eq(cards.id, card.id));
-      return summaryOrThrow(tx, card.id);
+      await touchCard(tx, card.id);
+      return loadCardSummary(tx, card.id);
     });
 
     queueNotificationEmails(notificationIds);
@@ -312,7 +257,7 @@ export async function syncCardDescription(input: unknown): Promise<ActionResult<
     const { user, card, board } = await requireCard(data.cardId, "board:edit");
     const changed = await syncDescriptions(board.id, [card.id]);
     if (changed.length === 0) return null;
-    const summary = await summaryOrThrow(db, card.id);
+    const summary = await loadCardSummary(db, card.id);
     broadcast(board.id, { type: "card.upserted", card: summary, actorId: user.id });
     return summary;
   });

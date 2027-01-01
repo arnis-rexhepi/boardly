@@ -4,7 +4,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, 
 import { toast } from "sonner";
 import { fetchJson } from "@/lib/fetch-json";
 import { can, type Action } from "@/lib/permissions";
-import type { BoardSnapshot } from "@/lib/types";
+import type { BoardSnapshot, CardSummary, Member } from "@/lib/types";
 import { applyOptimistic, historyEntryFor, settleCommand, type BoardState, type Command } from "./board-state";
 import { BoardStore, History } from "./board-store";
 import { MutationQueue, type QueueStatus } from "./mutation-queue";
@@ -67,6 +67,23 @@ export function useBoard<T>(selector: (state: BoardState) => T, isEqual: (a: T, 
 /** True when the current viewer may perform `action` on this board. */
 export function useCan(action: Action): boolean {
   return useBoard((s) => can(s.me?.role, action));
+}
+
+/** Looks people up by id. Work of someone who left the workspace stays, so they get a stand-in name. */
+export function useFindPerson() {
+  const members = useBoard((s) => s.members);
+  return (id: string | null | undefined): Pick<Member, "id" | "name"> & Partial<Member> =>
+    members.find((m) => m.id === id) ?? { id: id ?? "gone", name: "Former member" };
+}
+
+/** The labels on a card, in the order they were added. */
+export function useCardLabels(card: CardSummary) {
+  return useBoard((s) => card.labelIds.flatMap((id) => s.labels[id] ?? []), shallowEqual);
+}
+
+/** The people a card is assigned to. */
+export function useAssignees(card: CardSummary) {
+  return useBoard((s) => s.members.filter((m) => card.assigneeIds.includes(m.id)), shallowEqual);
 }
 
 export function useHistoryStatus() {

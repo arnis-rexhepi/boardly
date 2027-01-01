@@ -1,4 +1,5 @@
-export type Role = "admin" | "member" | "guest";
+export const ROLES = ["admin", "member", "guest"] as const;
+export type Role = (typeof ROLES)[number];
 
 /** Everything a person can try to do. Checked on the server for every request. */
 export type Action =

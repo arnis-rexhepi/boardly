@@ -72,7 +72,7 @@ export type BoardSnapshot = {
   me: { id: string; role: Role } | null;
 };
 
-export type ChecklistItemDto = { id: string; text: string; done: boolean; position: string };
+type ChecklistItemDto = { id: string; text: string; done: boolean; position: string };
 export type ChecklistDto = { id: string; title: string; position: string; items: ChecklistItemDto[] };
 
 export type AttachmentDto = {
@@ -85,7 +85,7 @@ export type AttachmentDto = {
   createdAt: string;
 };
 
-export type ReactionDto = { emoji: string; userIds: string[] };
+type ReactionDto = { emoji: string; userIds: string[] };
 
 export type CommentDto = {
   id: string;
@@ -108,9 +108,6 @@ export type ActivityDto = {
 export type CardDetails = {
   card: CardSummary & {
     descriptionText: string;
-    descriptionJson: unknown;
-    createdAt: string;
-    createdById: string | null;
     archived: boolean;
   };
   checklists: ChecklistDto[];

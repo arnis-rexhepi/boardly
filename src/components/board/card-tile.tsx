@@ -13,16 +13,16 @@ import Image from "next/image";
 import { memo } from "react";
 import { AvatarStack } from "@/components/shared/user-avatar";
 import { dueStatus } from "@/lib/filters";
-import type { CardSummary, LabelDto, Member } from "@/lib/types";
+import { firstName } from "@/lib/names";
+import type { CardSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import type { PresentUser } from "./realtime";
+import { useAssignees, useCardLabels } from "./board-provider";
+import { usePresence } from "./realtime";
 
 type CardTileProps = {
   card: CardSummary;
-  labels: LabelDto[];
-  assignees: Member[];
-  editors?: PresentUser[];
-  viewers?: PresentUser[];
+  /** True while this card is open in the side panel. */
+  open?: boolean;
   dragging?: boolean;
   overlay?: boolean;
   onOpen?: () => void;
@@ -40,17 +40,18 @@ const DUE_STYLES = {
 /** One card on the board: cover, labels, title and small status badges. */
 export const CardTile = memo(function CardTile({
   card,
-  labels,
-  assignees,
-  editors = [],
-  viewers = [],
+  open = false,
   dragging = false,
   overlay = false,
   onOpen,
   dragProps,
 }: CardTileProps) {
   const due = dueStatus(card);
-  const editor = editors[0];
+  const { viewersByCard, editorsByCard } = usePresence();
+  const viewers = viewersByCard.get(card.id) ?? [];
+  const editor = editorsByCard.get(card.id)?.[0];
+  const labels = useCardLabels(card);
+  const assignees = useAssignees(card);
   const hasBadges =
     card.dueAt || card.hasDescription || card.commentCount || card.attachmentCount || card.checklistTotal || assignees.length;
 
@@ -70,8 +71,9 @@ export const CardTile = memo(function CardTile({
       }}
       aria-label={card.title}
       className={cn(
-        "group/card relative block w-full overflow-hidden rounded-lg border border-black/[0.06] bg-card text-left shadow-card outline-none transition-[box-shadow,transform,opacity] dark:border-white/[0.06]",
-        "hover:border-black/10 hover:shadow-[0_2px_6px_-2px_oklch(0_0_0/0.12)] focus-visible:ring-2 focus-visible:ring-ring dark:hover:border-white/12",
+        "group/card relative block w-full overflow-hidden rounded-lg bg-card text-left shadow-card outline-none transition-[box-shadow,transform,opacity]",
+        "hover:shadow-[0_2px_8px_-2px_oklch(0_0_0/0.2)] focus-visible:ring-2 focus-visible:ring-ring",
+        open && "ring-2 ring-primary",
         dragging && "opacity-40",
         overlay && "rotate-[2deg] cursor-grabbing shadow-lift",
       )}
@@ -90,7 +92,7 @@ export const CardTile = memo(function CardTile({
           <div className="flex flex-wrap gap-1">
             {labels.map((label) =>
               label.name ? (
-                <span key={label.id} data-color={label.color} className="chip rounded px-1.5 py-px text-[11px] leading-4 font-semibold">
+                <span key={label.id} data-color={label.color} className="chip rounded-md px-2 py-px text-xs leading-[1.125rem] font-bold">
                   {label.name}
                 </span>
               ) : (
@@ -100,13 +102,13 @@ export const CardTile = memo(function CardTile({
           </div>
         ) : null}
 
-        <p className="text-[13.5px] leading-snug font-medium break-words text-card-foreground">{card.title}</p>
+        <p className="text-[15px] leading-snug font-medium break-words text-card-foreground">{card.title}</p>
 
         {hasBadges ? (
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-0.5 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-0.5 text-[13px] text-muted-foreground">
             {card.dueAt && due ? (
-              <span className={cn("inline-flex items-center gap-1 rounded px-1 py-px font-medium", DUE_STYLES[due])}>
-                <CalendarIcon className="size-3" />
+              <span className={cn("inline-flex items-center gap-1 rounded-md font-medium", due !== "later" && "px-1.5 py-px", DUE_STYLES[due])}>
+                <CalendarIcon className="size-3.5" />
                 {format(new Date(card.dueAt), "MMM d")}
               </span>
             ) : null}
@@ -126,8 +128,8 @@ export const CardTile = memo(function CardTile({
             {card.checklistTotal > 0 ? (
               <span
                 className={cn(
-                  "inline-flex items-center gap-1 rounded px-1 py-px",
-                  card.checklistDone === card.checklistTotal && "bg-success/15 font-medium text-success",
+                  "inline-flex items-center gap-1 rounded-md",
+                  card.checklistDone === card.checklistTotal && "bg-success/15 px-1.5 py-px font-medium text-success",
                 )}
               >
                 <CheckSquareIcon className="size-3.5" />
@@ -145,13 +147,13 @@ export const CardTile = memo(function CardTile({
           style={{ backgroundColor: editor.color }}
         >
           <PencilIcon className="size-2.5" />
-          {editor.name.split(" ")[0]} is editing
+          {firstName(editor.name)} is editing
         </span>
       ) : viewers.length > 0 ? (
         <span className="absolute top-1.5 right-1.5 flex -space-x-1">
           {viewers.slice(0, 3).map((v) => (
             <span
-              key={v.connectionId}
+              key={v.id}
               title={`${v.name} has this card open`}
               className="size-2.5 rounded-full ring-2 ring-card"
               style={{ backgroundColor: v.color }}

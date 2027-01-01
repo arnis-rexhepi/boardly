@@ -1,6 +1,6 @@
 "use client";
 
-import { MoonIcon, SunIcon } from "lucide-react";
+import { SunMoonIcon } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -16,8 +16,7 @@ export function ThemeToggle() {
     <Tooltip>
       <TooltipTrigger asChild>
         <Button variant="ghost" size="icon" onClick={() => setTheme(next)} aria-label={LABEL}>
-          <SunIcon className="hidden dark:block" />
-          <MoonIcon className="dark:hidden" />
+          <SunMoonIcon />
         </Button>
       </TooltipTrigger>
       <TooltipContent>{LABEL}</TooltipContent>

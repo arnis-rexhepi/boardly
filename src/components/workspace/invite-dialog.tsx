@@ -16,7 +16,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { ROLE_DESCRIPTIONS, ROLE_LABELS, type Role } from "@/lib/permissions";
+import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLES, type Role } from "@/lib/permissions";
 import { inviteMembers } from "@/server/actions/members";
 
 /** Splits pasted text into email addresses (commas, spaces or new lines). */
@@ -60,7 +60,7 @@ export function InviteDialog({ workspaceId }: { workspaceId: string }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button>
+        <Button size="lg">
           <UserPlusIcon /> Invite people
         </Button>
       </DialogTrigger>
@@ -92,7 +92,7 @@ export function InviteDialog({ workspaceId }: { workspaceId: string }) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(["member", "guest", "admin"] as const).map((r) => (
+                {ROLES.map((r) => (
                   <SelectItem key={r} value={r}>
                     <span className="font-medium">{ROLE_LABELS[r]}</span>
                     <span className="text-muted-foreground"> — {ROLE_DESCRIPTIONS[r]}</span>

@@ -14,39 +14,32 @@ import {
 } from "@liveblocks/react";
 import { useStorage } from "@liveblocks/react/suspense";
 import { MinusIcon, PlusIcon, Redo2Icon, ScanIcon, StickyNoteIcon, Undo2Icon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { toast } from "sonner";
+import { ColorPicker } from "@/components/shared/color-picker";
+import { CursorFlag } from "@/components/shared/cursor-flag";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { LIMITS, NOTE_COLORS, type NoteColor } from "@/lib/constants";
+import { NOTE_COLORS, type NoteColor } from "@/lib/constants";
 import { createId } from "@/lib/ids";
+import { isTyping } from "@/lib/is-typing";
+import { firstName } from "@/lib/names";
 import { cn } from "@/lib/utils";
-import { shallowEqual, useBoard, useBoardContext, useCan } from "@/components/board/board-provider";
-import { orderedLists } from "@/components/board/board-state";
+import { useCan } from "@/components/board/board-provider";
 import { usePresence } from "@/components/board/realtime";
-import type { Note } from "@/liveblocks.config";
+import { cameraToFit, zoomAround, type Camera } from "./camera";
 import { StickyNote } from "./sticky-note";
+import { TurnIntoCardDialog } from "./turn-into-card-dialog";
 
 const NOTE_SIZE = { width: 208, height: 168 };
-const MIN_ZOOM = 0.25;
-const MAX_ZOOM = 2;
-
-type Camera = { x: number; y: number; zoom: number };
-
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-
 /** The board's shared whiteboard. Needs real-time, because the notes live in Liveblocks storage. */
 export function Whiteboard() {
   const { enabled } = usePresence();
   if (!enabled) {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
-        <Empty className="max-w-md rounded-xl border bg-background/80 backdrop-blur">
+        <Empty className="max-w-md rounded-2xl bg-card">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <StickyNoteIcon />
@@ -78,24 +71,9 @@ function WhiteboardSkeleton() {
   );
 }
 
-/** The camera that shows every note, never zoomed in past 100%. */
-function cameraToFit(notes: readonly Pick<Note, "x" | "y" | "width" | "height">[], view: { width: number; height: number }): Camera {
-  if (notes.length === 0) return { x: 0, y: 0, zoom: 1 };
-  const minX = Math.min(...notes.map((n) => n.x));
-  const minY = Math.min(...notes.map((n) => n.y));
-  const maxX = Math.max(...notes.map((n) => n.x + n.width));
-  const maxY = Math.max(...notes.map((n) => n.y + n.height));
-  const padding = 64;
-  const zoom = clamp(
-    Math.min((view.width - padding * 2) / (maxX - minX), (view.height - padding * 2) / (maxY - minY)),
-    MIN_ZOOM,
-    1,
-  );
-  return {
-    zoom,
-    x: (view.width - (maxX - minX) * zoom) / 2 - minX * zoom,
-    y: (view.height - (maxY - minY) * zoom) / 2 - minY * zoom,
-  };
+/** A place above every other note. */
+function nextZ(notes: Liveblocks["Storage"]["notes"]): number {
+  return Math.max(0, ...[...notes.values()].map((note) => note.get("z"))) + 1;
 }
 
 function WhiteboardCanvas() {
@@ -129,14 +107,13 @@ function WhiteboardCanvas() {
     [camera],
   );
 
-  const topZ = () => Math.max(0, ...noteList.map((n) => n.z));
-
   // ---------- Shared changes ----------
 
   const addNote = useMutation(
-    ({ storage, self }, at: { x: number; y: number }, noteColor: NoteColor, z: number) => {
+    ({ storage, self }, at: { x: number; y: number }, noteColor: NoteColor) => {
       const id = createId();
-      storage.get("notes").set(
+      const notes = storage.get("notes");
+      notes.set(
         id,
         new LiveObject({
           x: Math.round(at.x - NOTE_SIZE.width / 2),
@@ -145,7 +122,7 @@ function WhiteboardCanvas() {
           text: "",
           color: noteColor,
           authorId: self.id,
-          z,
+          z: nextZ(notes),
         }),
       );
       return id;
@@ -157,8 +134,9 @@ function WhiteboardCanvas() {
     storage.get("notes").get(id)?.update({ x, y });
   }, []);
 
-  const raiseNote = useMutation(({ storage }, id: string, z: number) => {
-    storage.get("notes").get(id)?.set("z", z);
+  const raiseNote = useMutation(({ storage }, id: string) => {
+    const notes = storage.get("notes");
+    notes.get(id)?.set("z", nextZ(notes));
   }, []);
 
   const setText = useMutation(({ storage }, id: string, text: string) => {
@@ -195,9 +173,9 @@ function WhiteboardCanvas() {
   const handleMoveStart = useCallback(
     (id: string) => {
       history.pause();
-      raiseNote(id, Math.max(0, ...noteList.map((n) => n.z)) + 1);
+      raiseNote(id);
     },
-    [history, raiseNote, noteList],
+    [history, raiseNote],
   );
   const handleMoveEnd = useCallback(() => history.resume(), [history]);
 
@@ -211,11 +189,8 @@ function WhiteboardCanvas() {
       setCamera((cam) => {
         if (event.ctrlKey || event.metaKey) {
           const rect = el.getBoundingClientRect();
-          const zoom = clamp(cam.zoom * Math.exp(-event.deltaY * 0.0015), MIN_ZOOM, MAX_ZOOM);
-          // Keep the point under the pointer still while zooming.
-          const px = event.clientX - rect.left;
-          const py = event.clientY - rect.top;
-          return { zoom, x: px - ((px - cam.x) * zoom) / cam.zoom, y: py - ((py - cam.y) * zoom) / cam.zoom };
+          const pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+          return zoomAround(cam, pointer, Math.exp(-event.deltaY * 0.0015));
         }
         return { ...cam, x: cam.x - event.deltaX, y: cam.y - event.deltaY };
       });
@@ -226,13 +201,7 @@ function WhiteboardCanvas() {
 
   const zoomBy = (factor: number) => {
     const rect = viewport.current?.getBoundingClientRect();
-    if (!rect) return;
-    setCamera((cam) => {
-      const zoom = clamp(cam.zoom * factor, MIN_ZOOM, MAX_ZOOM);
-      const cx = rect.width / 2;
-      const cy = rect.height / 2;
-      return { zoom, x: cx - ((cx - cam.x) * zoom) / cam.zoom, y: cy - ((cy - cam.y) * zoom) / cam.zoom };
-    });
+    if (rect) setCamera((cam) => zoomAround(cam, { x: rect.width / 2, y: rect.height / 2 }, factor));
   };
 
   /** Fits every note on screen, or resets when there are none. */
@@ -255,7 +224,7 @@ function WhiteboardCanvas() {
   }, []);
 
   const addAt = (point: { x: number; y: number }) => {
-    const id = addNote(point, color, topZ() + 1);
+    const id = addNote(point, color);
     setAddedId(id);
     select(id);
   };
@@ -272,8 +241,7 @@ function WhiteboardCanvas() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.isContentEditable || (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+      if (isTyping(event.target)) return;
       const mod = event.metaKey || event.ctrlKey;
       if (mod && event.key.toLowerCase() === "z") {
         event.preventDefault();
@@ -293,14 +261,14 @@ function WhiteboardCanvas() {
     return () => window.removeEventListener("keydown", onKeyDown);
   });
 
-  const sorted = Object.entries(notes).sort(([, a], [, b]) => a.z - b.z);
   const othersByNote = new Map<string, string[]>();
   for (const [, other] of selectedByOthers) {
     if (other.note) othersByNote.set(other.note, [...(othersByNote.get(other.note) ?? []), other.color]);
   }
 
   return (
-    <div className="relative min-h-0 flex-1 overflow-hidden">
+    // Clipped, not just hidden: focusing a note that is off screen would scroll the toolbar away.
+    <div className="relative min-h-0 flex-1 overflow-clip">
       <div
         ref={viewport}
         className={cn("absolute inset-0 touch-none", panning ? "cursor-grabbing" : "cursor-default")}
@@ -336,7 +304,8 @@ function WhiteboardCanvas() {
           className="absolute top-0 left-0 origin-top-left"
           style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})` }}
         >
-          {sorted.map(([id, note]) => (
+          {/* Not sorted by height: moving a note in the page while it is dragged would make the browser drop it. */}
+          {Object.entries(notes).map(([id, note]) => (
             <StickyNote
               key={id}
               id={id}
@@ -364,8 +333,8 @@ function WhiteboardCanvas() {
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
           <div className="max-w-sm text-center">
             <StickyNoteIcon className="mx-auto mb-3 size-8 text-foreground/40" />
-            <p className="font-semibold">A blank canvas</p>
-            <p className="mt-1 text-sm text-foreground/60">
+            <p className="text-xl font-bold">A blank canvas</p>
+            <p className="mt-1 text-foreground/70">
               {canEdit
                 ? "Double-click anywhere to add a sticky note, or press N. Everyone here sees changes as they happen."
                 : "Nobody has added notes yet."}
@@ -374,34 +343,21 @@ function WhiteboardCanvas() {
         </div>
       ) : null}
 
-      <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-xl border bg-background/95 p-1 shadow-lift backdrop-blur">
+      <div className="absolute bottom-4 left-1/2 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-2xl max-sm:bottom-16 bg-card p-1.5 shadow-lift">
         {canEdit ? (
           <>
             <Button size="sm" onClick={addAtCenter}>
               <PlusIcon /> Note
             </Button>
-            <div className="flex items-center gap-1 px-1.5" role="radiogroup" aria-label="New note color">
-              {NOTE_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  role="radio"
-                  aria-checked={color === c}
-                  aria-label={c}
-                  data-note={c}
-                  onClick={() => setColor(c)}
-                  className={cn("size-5 rounded-full bg-(--note) ring-1 ring-black/10", color === c && "ring-2 ring-foreground ring-offset-1 ring-offset-background")}
-                />
-              ))}
-            </div>
-            <span className="mx-0.5 h-5 w-px bg-border" />
+            <ColorPicker label="New note color" kind="note" colors={NOTE_COLORS} value={color} onChange={setColor} className="gap-1.5 px-1.5" />
+            <span className="mx-0.5 h-5 w-px bg-border max-sm:hidden" />
             <ToolButton label="Undo (⌘Z)" onClick={undo} disabled={!canUndo}>
               <Undo2Icon />
             </ToolButton>
             <ToolButton label="Redo (⇧⌘Z)" onClick={redo} disabled={!canRedo}>
               <Redo2Icon />
             </ToolButton>
-            <span className="mx-0.5 h-5 w-px bg-border" />
+            <span className="mx-0.5 h-5 w-px bg-border max-sm:hidden" />
           </>
         ) : null}
         <ToolButton label="Zoom out" onClick={() => zoomBy(1 / 1.2)}>
@@ -462,84 +418,10 @@ function CanvasCursors({ zoom }: { zoom: number }) {
             className="pointer-events-none absolute top-0 left-0 z-[100000] transition-transform duration-100 ease-linear motion-reduce:transition-none"
             style={{ transform: `translate(${cursor.x}px, ${cursor.y}px) scale(${1 / zoom})`, transformOrigin: "0 0" }}
           >
-            <svg width="16" height="18" viewBox="0 0 16 18" fill="none" className="drop-shadow-sm">
-              <path d="M1 1L15 8.2L8.4 9.6L5.4 16.4L1 1Z" fill={color} stroke="white" strokeWidth="1.5" strokeLinejoin="round" />
-            </svg>
-            <span
-              className="absolute top-4 left-3 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-white shadow-sm"
-              style={{ backgroundColor: color }}
-            >
-              {name.split(" ")[0]}
-            </span>
+            <CursorFlag name={firstName(name)} color={color} />
           </div>
         ) : null,
       )}
     </>
-  );
-}
-
-/** Copies a note's text into a new card on the board. The note stays on the whiteboard. */
-function TurnIntoCardDialog({
-  noteText,
-  open,
-  onOpenChange,
-}: {
-  noteText: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const { dispatch, shareToken } = useBoardContext();
-  const router = useRouter();
-  const lists = useBoard(orderedLists, shallowEqual);
-  const boardId = useBoard((s) => s.board.id);
-  const [listId, setListId] = useState<string | undefined>(undefined);
-  const target = listId ?? lists[0]?.id;
-  const title = noteText.trim().replace(/\s+/g, " ").slice(0, LIMITS.cardTitle);
-
-  const create = () => {
-    if (!target || !title) return;
-    dispatch({ type: "createCard", input: { id: createId(), listId: target, title } });
-    onOpenChange(false);
-    toast.success("Card added to the board", {
-      action: shareToken ? undefined : { label: "View", onClick: () => router.push(`/b/${boardId}` as `/b/${string}`) },
-    });
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Turn note into a card</DialogTitle>
-          <DialogDescription>A new card with this text is added to the end of the list you pick.</DialogDescription>
-        </DialogHeader>
-        <blockquote className="line-clamp-4 rounded-md border-l-4 border-(--note) bg-muted/50 px-3 py-2 text-sm" data-note="yellow">
-          {title}
-        </blockquote>
-        {lists.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Add a list to the board first.</p>
-        ) : (
-          <Select value={target} onValueChange={setListId}>
-            <SelectTrigger className="w-full" aria-label="List">
-              <SelectValue placeholder="Pick a list" />
-            </SelectTrigger>
-            <SelectContent>
-              {lists.map((l) => (
-                <SelectItem key={l.id} value={l.id}>
-                  {l.title}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button onClick={create} disabled={!target || !title}>
-            Create card
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

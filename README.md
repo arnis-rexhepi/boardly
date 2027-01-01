@@ -15,10 +15,10 @@
 - **Work in teams.** Create a workspace and invite people by email. Each person has a role (see below).
 - **Plan with boards.** Drag cards between lists with a mouse, a finger or the keyboard. Start from a blank board or a template: Sprint, Content calendar or Hiring.
 - **Work at the same time.** See changes, cursors and who is editing what, without reloading.
-- **Put the details on a card.** Description (several people can type in it at once), checklists, labels, members, due date, files and a cover.
+- **Put the details on a card.** Description (several people can type in it at once), checklists, labels, people, due date, files and a cover. It opens beside the board, so you can keep working on both.
 - **Talk about it.** Comments with @mentions and emoji reactions.
 - **Stay informed.** Notifications in the app and by email when someone mentions you, assigns you a card, or a card is due within 24 hours.
-- **Find things.** Filter a board by keyword, label, member or due date, or search all your boards with ⌘K.
+- **Find things.** Filter a board by keyword, label, person or due date, or search all your boards with ⌘K.
 - **Fix mistakes.** Undo and redo, a history for every card and board, and an archive you can restore from.
 - **Keep working offline.** Changes to the board are saved in your browser and sent when you are back online.
 - **Share a board** through a public, view-only link. No account needed to open it.
@@ -27,7 +27,7 @@
 
 | A card | The whiteboard |
 |---|---|
-| ![An open card with a description, a checklist and comments](docs/screenshots/card.png) | ![Sticky notes on the whiteboard, with another person's cursor](docs/screenshots/whiteboard.png) |
+| ![An open card beside the board, with people, a due date, a description and a checklist](docs/screenshots/card.png) | ![Sticky notes on the whiteboard, with another person's cursor](docs/screenshots/whiteboard.png) |
 
 ### Roles
 
@@ -73,7 +73,7 @@ Each of these is optional and has a free plan. Copy the key from the service's *
 | Service | What it adds | Without it | Setting |
 |---|---|---|---|
 | [Liveblocks](https://liveblocks.io) | Live updates, cursors, writing together, the whiteboard | Boards work, but you reload to see other people's changes | `LIVEBLOCKS_SECRET_KEY` |
-| [UploadThing](https://uploadthing.com) | Files and cover images on cards | The attach button is disabled | `UPLOADTHING_TOKEN` |
+| [UploadThing](https://uploadthing.com) | Files and cover images on cards | The attach button is hidden | `UPLOADTHING_TOKEN` |
 | [Resend](https://resend.com) | Notification emails | Emails are printed in the terminal instead | `RESEND_API_KEY` |
 | [Inngest](https://www.inngest.com) | Due-date reminders, and trying again when an email fails | No reminders; other emails are sent once | `INNGEST_DEV=1` |
 
@@ -153,6 +153,8 @@ If cards were numbered 1, 2, 3, every move would renumber the list and two moves
 ### 2. Moves feel instant, but the server can still say no
 Every change is a small command, such as `moveCard`. The browser applies it right away and puts it in a queue, which sends commands **one at a time, in order**. Before each one, it keeps a copy of what will change. If the server refuses, the copy is put back and the board is loaded again.
 
+Rename a list twice quickly, and the first answer arrives while the second change is still waiting. Showing that answer as it is would flash the older name. So **changes that are still waiting are applied again on top of every answer**.
+
 ### 3. Old news must not overwrite new
 Updates can arrive late or twice. Each one carries the full record and the time it was changed, and the browser **ignores anything older than what it has**. While your own change is on its way, updates for that same card wait. Otherwise the card you just dropped could jump back for a moment.
 
@@ -202,7 +204,9 @@ src/
     board/          the board: drag and drop, live updates, offline queue
     whiteboard/     sticky notes
     app/            header, search, notifications
-    workspace/      boards list, members, invites
+    workspace/      boards list, people, invites
+    marketing/      the moving pictures on the home page
+    shared/         pieces used on several pages (logo, avatars, editable text)
     ui/             basic building blocks (buttons, dialogs)
   lib/              rules without a screen or database: ordering, permissions, filters
   server/

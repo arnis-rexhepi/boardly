@@ -12,7 +12,7 @@ export default function NotFound() {
       title="We can't find that page"
       text="The link may be wrong or switched off, or you may not have access. If someone shared it with you, ask them for a new link."
     >
-      <Button asChild>
+      <Button asChild size="xl">
         <Link href="/app">Go to your boards</Link>
       </Button>
     </MessageScreen>

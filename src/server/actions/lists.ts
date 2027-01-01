@@ -32,13 +32,7 @@ export async function createList(input: unknown): Promise<ActionResult<ListDto>>
         if (existing?.boardId !== board.id) throw new AppError("CONFLICT", "That list id is taken.");
         return existing;
       }
-      await logActivity(tx, {
-        workspaceId: board.workspaceId,
-        boardId: board.id,
-        actorId: user.id,
-        type: "list.created",
-        data: { title: data.title },
-      });
+      await logActivity(tx, { user, board }, { type: "list.created", data: { title: data.title } });
       return row;
     });
     const dto = toListDto(list);
@@ -54,13 +48,7 @@ export async function renameList(input: unknown): Promise<ActionResult<ListDto>>
     const { user, list, board } = await requireList(data.listId, "board:edit");
     const updated = await db.transaction(async (tx) => {
       const [row] = await tx.update(lists).set({ title: data.title }).where(eq(lists.id, list.id)).returning();
-      await logActivity(tx, {
-        workspaceId: board.workspaceId,
-        boardId: board.id,
-        actorId: user.id,
-        type: "list.renamed",
-        data: { from: list.title, to: data.title },
-      });
+      await logActivity(tx, { user, board }, { type: "list.renamed", data: { from: list.title, to: data.title } });
       return row;
     });
     const dto = toListDto(updated);
@@ -94,13 +82,7 @@ export async function archiveList(input: unknown): Promise<ActionResult<{ listId
     const { user, list, board } = await requireList(data.listId, "board:edit");
     await db.transaction(async (tx) => {
       await tx.update(lists).set({ archivedAt: new Date() }).where(eq(lists.id, list.id));
-      await logActivity(tx, {
-        workspaceId: board.workspaceId,
-        boardId: board.id,
-        actorId: user.id,
-        type: "list.archived",
-        data: { title: list.title },
-      });
+      await logActivity(tx, { user, board }, { type: "list.archived", data: { title: list.title } });
     });
     broadcast(board.id, { type: "list.removed", listId: list.id, actorId: user.id });
     return { listId: list.id };
@@ -113,18 +95,8 @@ export async function restoreList(input: unknown): Promise<ActionResult<ListDto>
     const data = parse(listIdInput, input);
     const { user, list, board } = await requireList(data.listId, "board:edit");
     const restored = await db.transaction(async (tx) => {
-      const [row] = await tx
-        .update(lists)
-        .set({ archivedAt: null })
-        .where(eq(lists.id, list.id))
-        .returning();
-      await logActivity(tx, {
-        workspaceId: board.workspaceId,
-        boardId: board.id,
-        actorId: user.id,
-        type: "list.restored",
-        data: { title: list.title },
-      });
+      const [row] = await tx.update(lists).set({ archivedAt: null }).where(eq(lists.id, list.id)).returning();
+      await logActivity(tx, { user, board }, { type: "list.restored", data: { title: list.title } });
       return row;
     });
     // Its cards come back too, so everyone reloads the board.
@@ -132,4 +104,3 @@ export async function restoreList(input: unknown): Promise<ActionResult<ListDto>
     return toListDto(restored);
   });
 }
-

@@ -1,7 +1,7 @@
 const ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 /** Length of every id we generate. 16 base-62 characters is about 95 bits of randomness. */
-export const ID_LENGTH = 16;
+const ID_LENGTH = 16;
 
 export const ID_PATTERN = /^[0-9A-Za-z]{16}$/;
 

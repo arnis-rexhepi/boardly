@@ -1,7 +1,7 @@
 import { generateKeyBetween, generateNKeysBetween } from "fractional-indexing";
 
 /** Anything that has a fractional-index position. */
-export type Positioned = { id: string; position: string };
+type Positioned = { id: string; position: string };
 
 /**
  * Compares order keys byte by byte. Never use localeCompare here: it uses

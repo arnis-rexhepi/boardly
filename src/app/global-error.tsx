@@ -6,14 +6,14 @@ import "./globals.css";
 export default function GlobalError({ retry }: { error: unknown; retry: () => void }) {
   return (
     <html lang="en">
-      <body className="flex min-h-dvh flex-col items-center justify-center px-6 text-center">
+      <body className="dark flex min-h-dvh flex-col items-center justify-center bg-pine px-6 text-center">
         <title>Something went wrong · Boardly</title>
-        <h1 className="text-2xl font-semibold tracking-tight">Something went wrong</h1>
-        <p className="mt-2 text-muted-foreground">Boardly didn&apos;t load. Please try again.</p>
+        <h1 className="text-4xl font-bold">Something went wrong</h1>
+        <p className="mt-4 text-lg text-white/80">Boardly didn&apos;t load. Please try again.</p>
         <button
           type="button"
           onClick={() => retry()}
-          className="mt-6 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+          className="mt-8 rounded-2xl bg-primary px-5 py-3 text-lg font-bold text-primary-foreground"
         >
           Try again
         </button>

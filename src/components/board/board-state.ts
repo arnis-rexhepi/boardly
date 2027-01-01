@@ -1,4 +1,4 @@
-import { positionAfter, positionAtEnd, sortByPosition } from "@/lib/ordering";
+import { neighbourAbove, positionAfter, positionAtEnd, sortByPosition } from "@/lib/ordering";
 import type { Role } from "@/lib/permissions";
 import type {
   BoardDto,
@@ -35,6 +35,12 @@ export const OPTIMISTIC_TIME = new Date(0).toISOString();
 
 const byId = <T extends { id: string }>(items: T[]) => Object.fromEntries(items.map((i) => [i.id, i]));
 
+/** A copy of `records` without one of them. */
+function without<T>(records: Record<string, T>, id: string): Record<string, T> {
+  const { [id]: _, ...rest } = records;
+  return rest;
+}
+
 export function stateFromSnapshot(snapshot: BoardSnapshot): BoardState {
   return {
     board: snapshot.board,
@@ -55,28 +61,14 @@ export function orderedLists(state: BoardState): ListDto[] {
   return sortByPosition(Object.values(state.lists));
 }
 
+/** The cards of one list, in no particular order. */
+export function cardsIn(state: BoardState, listId: string): CardSummary[] {
+  return Object.values(state.cards).filter((card) => card.listId === listId);
+}
+
 /** Cards grouped by list, each group in display order. Cards of archived lists are left out. */
 export function cardsByList(state: BoardState): Map<string, CardSummary[]> {
-  const groups = new Map<string, CardSummary[]>();
-  for (const list of Object.values(state.lists)) groups.set(list.id, []);
-  for (const card of Object.values(state.cards)) groups.get(card.listId)?.push(card);
-  for (const [listId, cards] of groups) groups.set(listId, sortByPosition(cards));
-  return groups;
-}
-
-/** The id of the card shown directly above `cardId` in its list, or null if it's first. */
-export function cardAbove(state: BoardState, cardId: string): string | null {
-  const card = state.cards[cardId];
-  if (!card) return null;
-  const siblings = sortByPosition(Object.values(state.cards).filter((c) => c.listId === card.listId));
-  const index = siblings.findIndex((c) => c.id === cardId);
-  return index > 0 ? siblings[index - 1].id : null;
-}
-
-export function listBefore(state: BoardState, listId: string): string | null {
-  const lists = orderedLists(state);
-  const index = lists.findIndex((l) => l.id === listId);
-  return index > 0 ? lists[index - 1].id : null;
+  return new Map(Object.keys(state.lists).map((listId) => [listId, sortByPosition(cardsIn(state, listId))]));
 }
 
 // ---------- Applying server data (guarded by updatedAt) ----------
@@ -86,45 +78,53 @@ function newer<T extends { updatedAt: string }>(current: T | undefined, incoming
   return !current || current.updatedAt <= incoming.updatedAt;
 }
 
-export function upsertCard(state: BoardState, card: CardSummary): BoardState {
-  if (!newer(state.cards[card.id] ?? state.archivedCards[card.id], card)) return state;
-  const { [card.id]: _, ...archivedCards } = state.archivedCards;
-  return { ...state, cards: { ...state.cards, [card.id]: card }, archivedCards };
+/** Shows a card on the board, whatever version we had before. */
+function putCard(state: BoardState, card: CardSummary): BoardState {
+  return {
+    ...state,
+    cards: { ...state.cards, [card.id]: card },
+    archivedCards: without(state.archivedCards, card.id),
+  };
 }
 
-export function removeCard(state: BoardState, cardId: string): BoardState {
-  const card = state.cards[cardId];
-  if (!card) return state;
-  const { [cardId]: _, ...cards } = state.cards;
-  return { ...state, cards, archivedCards: { ...state.archivedCards, [cardId]: card } };
+function putList(state: BoardState, list: ListDto): BoardState {
+  return {
+    ...state,
+    lists: { ...state.lists, [list.id]: list },
+    archivedLists: without(state.archivedLists, list.id),
+  };
 }
 
-export function upsertList(state: BoardState, list: ListDto): BoardState {
-  if (!newer(state.lists[list.id] ?? state.archivedLists[list.id], list)) return state;
-  const { [list.id]: _, ...archivedLists } = state.archivedLists;
-  return { ...state, lists: { ...state.lists, [list.id]: list }, archivedLists };
-}
-
-export function removeList(state: BoardState, listId: string): BoardState {
-  const list = state.lists[listId];
-  if (!list) return state;
-  const { [listId]: _, ...lists } = state.lists;
-  return { ...state, lists, archivedLists: { ...state.archivedLists, [listId]: list } };
-}
-
-export function upsertLabel(state: BoardState, label: LabelDto): BoardState {
+function putLabel(state: BoardState, label: LabelDto): BoardState {
   return { ...state, labels: { ...state.labels, [label.id]: label } };
 }
 
-export function removeLabel(state: BoardState, labelId: string): BoardState {
-  const { [labelId]: _, ...labels } = state.labels;
-  const cards = Object.fromEntries(
-    Object.entries(state.cards).map(([id, c]) => [
-      id,
-      c.labelIds.includes(labelId) ? { ...c, labelIds: c.labelIds.filter((l) => l !== labelId) } : c,
-    ]),
+/** Shows a card from the server, unless we already have a newer version. */
+export function upsertCard(state: BoardState, card: CardSummary): BoardState {
+  return newer(state.cards[card.id] ?? state.archivedCards[card.id], card) ? putCard(state, card) : state;
+}
+
+function upsertList(state: BoardState, list: ListDto): BoardState {
+  return newer(state.lists[list.id] ?? state.archivedLists[list.id], list) ? putList(state, list) : state;
+}
+
+function removeCard(state: BoardState, cardId: string): BoardState {
+  const card = state.cards[cardId];
+  if (!card) return state;
+  return { ...state, cards: without(state.cards, cardId), archivedCards: { ...state.archivedCards, [cardId]: card } };
+}
+
+function removeList(state: BoardState, listId: string): BoardState {
+  const list = state.lists[listId];
+  if (!list) return state;
+  return { ...state, lists: without(state.lists, listId), archivedLists: { ...state.archivedLists, [listId]: list } };
+}
+
+function removeLabel(state: BoardState, labelId: string): BoardState {
+  const cards = Object.values(state.cards).map((card) =>
+    card.labelIds.includes(labelId) ? { ...card, labelIds: card.labelIds.filter((id) => id !== labelId) } : card,
   );
-  return { ...state, labels, cards };
+  return { ...state, labels: without(state.labels, labelId), cards: byId(cards) };
 }
 
 /** Updates the board's own details. Live events leave out the share link, so the one we have is kept. */
@@ -167,7 +167,7 @@ export function applyEvent(state: BoardState, event: BoardEvent): BoardState {
     case "list.removed":
       return removeList(state, event.listId);
     case "label.upserted":
-      return upsertLabel(state, event.label);
+      return putLabel(state, event.label);
     case "label.removed":
       return removeLabel(state, event.labelId);
     case "board.updated":
@@ -207,7 +207,8 @@ export type Command =
   | { type: "updateLabel"; input: { labelId: string; name?: string; color?: string } }
   | { type: "deleteLabel"; input: { labelId: string } };
 
-export type CommandType = Command["type"];
+/** What a command of one type carries. */
+type Input<T extends Command["type"]> = Extract<Command, { type: T }>["input"];
 
 /** The records a command changes. While a command is in flight, live events for these keys wait. */
 export function commandKeys(command: Command): string[] {
@@ -229,14 +230,40 @@ export function commandKeys(command: Command): string[] {
   }
 }
 
+const COLLECTIONS = { card: "cards", list: "lists", label: "labels" } as const;
+
+/** Looks up a record by its key, as made by `commandKeys`. Archived ones count too. */
+export function readRecord(state: BoardState, key: string): unknown {
+  const [kind, id] = key.split(":");
+  if (kind === "board") return state.board;
+  if (kind === "card") return state.cards[id] ?? state.archivedCards[id];
+  if (kind === "list") return state.lists[id] ?? state.archivedLists[id];
+  return state.labels[id];
+}
+
+/** Puts back a record from `readRecord`. Without a value, the record is taken off the board. */
+export function writeRecord(state: BoardState, key: string, value: unknown): BoardState {
+  const [kind, id] = key.split(":");
+  if (kind === "board") return { ...state, board: value as BoardDto };
+  const name = COLLECTIONS[kind as keyof typeof COLLECTIONS];
+  const others = without<unknown>(state[name], id);
+  return { ...state, [name]: value ? { ...others, [id]: value } : others };
+}
+
+/** Adds `id` to a list of ids, or takes it out. */
+function toggled(ids: string[], id: string, on: boolean): string[] {
+  const others = ids.filter((other) => other !== id);
+  return on ? [...others, id] : others;
+}
+
 /** Shows the effect of a command immediately, before the server confirms it. */
 export function applyOptimistic(state: BoardState, command: Command): BoardState {
   switch (command.type) {
     case "createCard": {
       const { id, listId, title, afterCardId } = command.input;
-      const siblings = Object.values(state.cards).filter((c) => c.listId === listId);
+      const siblings = cardsIn(state, listId);
       const position = afterCardId === undefined ? positionAtEnd(siblings) : positionAfter(siblings, afterCardId);
-      const card: CardSummary = {
+      return putCard(state, {
         id,
         boardId: state.board.id,
         listId,
@@ -254,110 +281,77 @@ export function applyOptimistic(state: BoardState, command: Command): BoardState
         attachmentCount: 0,
         hasDescription: false,
         updatedAt: OPTIMISTIC_TIME,
-      };
-      return { ...state, cards: { ...state.cards, [id]: card } };
+      });
     }
     case "updateCard": {
-      const { cardId, title, dueAt, dueCompleted, coverColor, coverAttachmentId } = command.input;
+      const { cardId, coverAttachmentId, ...changes } = command.input;
       const card = state.cards[cardId];
       if (!card) return state;
-      const next: CardSummary = { ...card };
-      if (title !== undefined) next.title = title;
-      if (dueAt !== undefined) {
-        next.dueAt = dueAt;
-        if (dueAt === null) next.dueCompleted = false;
-      }
-      if (dueCompleted !== undefined) next.dueCompleted = dueCompleted;
-      if (coverColor !== undefined) {
-        next.coverColor = coverColor;
-        if (coverColor) next.coverImageUrl = null;
-      }
-      if (coverAttachmentId === null) next.coverImageUrl = null;
-      return { ...state, cards: { ...state.cards, [cardId]: next } };
+      return putCard(state, {
+        ...card,
+        ...changes,
+        // A card without a due date can't be done, and a card has one cover: a color or an image.
+        ...(changes.dueAt === null && { dueCompleted: false }),
+        ...((changes.coverColor || coverAttachmentId === null) && { coverImageUrl: null }),
+      });
     }
     case "moveCard": {
       const { cardId, toListId, afterCardId } = command.input;
       const card = state.cards[cardId];
       if (!card || !state.lists[toListId]) return state;
-      const siblings = Object.values(state.cards).filter((c) => c.listId === toListId);
-      const position = positionAfter(siblings, afterCardId, cardId);
-      return { ...state, cards: { ...state.cards, [cardId]: { ...card, listId: toListId, position } } };
+      const position = positionAfter(cardsIn(state, toListId), afterCardId, cardId);
+      return putCard(state, { ...card, listId: toListId, position });
     }
     case "archiveCard":
       return removeCard(state, command.input.cardId);
     case "restoreCard": {
       const card = state.archivedCards[command.input.cardId];
-      if (!card) return state;
-      const { [card.id]: _, ...archivedCards } = state.archivedCards;
-      return { ...state, cards: { ...state.cards, [card.id]: card }, archivedCards };
+      return card ? putCard(state, card) : state;
     }
     case "toggleCardLabel": {
       const { cardId, labelId, on } = command.input;
       const card = state.cards[cardId];
-      if (!card) return state;
-      const labelIds = on ? [...new Set([...card.labelIds, labelId])] : card.labelIds.filter((l) => l !== labelId);
-      return { ...state, cards: { ...state.cards, [cardId]: { ...card, labelIds } } };
+      return card ? putCard(state, { ...card, labelIds: toggled(card.labelIds, labelId, on) }) : state;
     }
     case "toggleAssignee": {
       const { cardId, userId, on } = command.input;
       const card = state.cards[cardId];
-      if (!card) return state;
-      const assigneeIds = on ? [...new Set([...card.assigneeIds, userId])] : card.assigneeIds.filter((u) => u !== userId);
-      return { ...state, cards: { ...state.cards, [cardId]: { ...card, assigneeIds } } };
+      return card ? putCard(state, { ...card, assigneeIds: toggled(card.assigneeIds, userId, on) }) : state;
     }
-    case "createList": {
-      const { id, title } = command.input;
-      const list: ListDto = {
-        id,
+    case "createList":
+      return putList(state, {
+        id: command.input.id,
         boardId: state.board.id,
-        title,
+        title: command.input.title,
         position: positionAtEnd(Object.values(state.lists)),
         updatedAt: OPTIMISTIC_TIME,
-      };
-      return { ...state, lists: { ...state.lists, [id]: list } };
-    }
+      });
     case "renameList": {
       const list = state.lists[command.input.listId];
-      if (!list) return state;
-      return { ...state, lists: { ...state.lists, [list.id]: { ...list, title: command.input.title } } };
+      return list ? putList(state, { ...list, title: command.input.title }) : state;
     }
     case "moveList": {
       const list = state.lists[command.input.listId];
       if (!list) return state;
       const position = positionAfter(Object.values(state.lists), command.input.afterListId, list.id);
-      return { ...state, lists: { ...state.lists, [list.id]: { ...list, position } } };
+      return putList(state, { ...list, position });
     }
     case "archiveList":
       return removeList(state, command.input.listId);
     case "restoreList": {
       const list = state.archivedLists[command.input.listId];
-      if (!list) return state;
-      const { [list.id]: _, ...archivedLists } = state.archivedLists;
-      return { ...state, lists: { ...state.lists, [list.id]: list }, archivedLists };
+      return list ? putList(state, list) : state;
     }
     case "updateBoard": {
-      const { title, background } = command.input;
-      return {
-        ...state,
-        board: {
-          ...state.board,
-          ...(title !== undefined && { title }),
-          ...(background !== undefined && { background }),
-        },
-      };
+      const { boardId: _, ...changes } = command.input;
+      return { ...state, board: { ...state.board, ...changes } };
     }
-    case "createLabel": {
-      const { id, name, color } = command.input;
-      return upsertLabel(state, { id, boardId: state.board.id, name, color });
-    }
+    case "createLabel":
+      return putLabel(state, command.input);
     case "updateLabel": {
-      const label = state.labels[command.input.labelId];
-      if (!label) return state;
-      return upsertLabel(state, {
-        ...label,
-        ...(command.input.name !== undefined && { name: command.input.name }),
-        ...(command.input.color !== undefined && { color: command.input.color }),
-      });
+      const { labelId, ...changes } = command.input;
+      const label = state.labels[labelId];
+      return label ? putLabel(state, { ...label, ...changes }) : state;
     }
     case "deleteLabel":
       return removeLabel(state, command.input.labelId);
@@ -382,9 +376,13 @@ export function historyEntryFor(state: BoardState, command: Command): HistoryEnt
     case "moveCard": {
       const card = state.cards[command.input.cardId];
       if (!card) return null;
+      const siblings = sortByPosition(cardsIn(state, card.listId)).map((c) => c.id);
       return {
         label: "Move card",
-        undo: { type: "moveCard", input: { cardId: card.id, toListId: card.listId, afterCardId: cardAbove(state, card.id) } },
+        undo: {
+          type: "moveCard",
+          input: { cardId: card.id, toListId: card.listId, afterCardId: neighbourAbove(siblings, card.id) },
+        },
         redo: command,
       };
     }
@@ -394,7 +392,7 @@ export function historyEntryFor(state: BoardState, command: Command): HistoryEnt
       const { title, dueAt, dueCompleted } = command.input;
       // Cover changes aren't undoable: the previous cover image isn't known on the client.
       if (title === undefined && dueAt === undefined && dueCompleted === undefined) return null;
-      const before: Extract<Command, { type: "updateCard" }>["input"] = { cardId: card.id };
+      const before: Input<"updateCard"> = { cardId: card.id };
       if (title !== undefined) before.title = card.title;
       if (dueAt !== undefined) before.dueAt = card.dueAt;
       if (dueCompleted !== undefined || dueAt !== undefined) before.dueCompleted = card.dueCompleted;
@@ -434,9 +432,10 @@ export function historyEntryFor(state: BoardState, command: Command): HistoryEnt
     case "moveList": {
       const list = state.lists[command.input.listId];
       if (!list) return null;
+      const siblings = orderedLists(state).map((l) => l.id);
       return {
         label: "Move list",
-        undo: { type: "moveList", input: { listId: list.id, afterListId: listBefore(state, list.id) } },
+        undo: { type: "moveList", input: { listId: list.id, afterListId: neighbourAbove(siblings, list.id) } },
         redo: command,
       };
     }
@@ -445,7 +444,7 @@ export function historyEntryFor(state: BoardState, command: Command): HistoryEnt
     case "restoreList":
       return { label: "Restore list", undo: { type: "archiveList", input: command.input }, redo: command };
     case "updateBoard": {
-      const before: Extract<Command, { type: "updateBoard" }>["input"] = { boardId: state.board.id };
+      const before: Input<"updateBoard"> = { boardId: state.board.id };
       if (command.input.title !== undefined) before.title = state.board.title;
       if (command.input.background !== undefined) before.background = state.board.background;
       return { label: command.input.title !== undefined ? "Rename board" : "Change background", undo: { type: "updateBoard", input: before }, redo: command };
@@ -474,7 +473,7 @@ export function settleCommand(state: BoardState, command: Command, data: unknown
       return updateBoardDto(state, data as BoardDto);
     case "createLabel":
     case "updateLabel":
-      return upsertLabel(state, data as LabelDto);
+      return putLabel(state, data as LabelDto);
     case "deleteLabel":
       return removeLabel(state, command.input.labelId);
     case "archiveCard":

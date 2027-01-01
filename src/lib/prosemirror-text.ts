@@ -1,5 +1,5 @@
 /** Minimal shape of a ProseMirror/Tiptap JSON node. */
-export type PmNode = { type?: string; text?: string; content?: PmNode[] };
+type PmNode = { type?: string; text?: string; content?: PmNode[] };
 
 const BLOCK_TYPES = new Set([
   "paragraph",

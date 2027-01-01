@@ -4,6 +4,7 @@ import { CheckIcon, Loader2Icon, PlusIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { ColorPicker } from "@/components/shared/color-picker";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,22 +21,7 @@ import { BOARD_BACKGROUNDS, LIMITS, type BoardBackground } from "@/lib/constants
 import { TEMPLATE_KEYS, TEMPLATES, type TemplateKey } from "@/lib/templates";
 import { cn } from "@/lib/utils";
 import { createBoard } from "@/server/actions/boards";
-
-/** Shows a template's lists as tiny columns. */
-function TemplatePreview({ templateKey }: { templateKey: TemplateKey }) {
-  const template = TEMPLATES[templateKey];
-  return (
-    <div data-bg={template.background} className="board-bg flex h-16 gap-1 overflow-hidden rounded-md p-1.5">
-      {template.lists.slice(0, 5).map((list) => (
-        <div key={list.title} className="flex w-full min-w-0 flex-col gap-0.5 rounded-[4px] bg-white/70 p-0.5 dark:bg-white/10">
-          {Array.from({ length: Math.min(list.cards.length || 1, 3) }).map((_, i) => (
-            <span key={i} className={cn("h-1.5 rounded-[2px] bg-white dark:bg-white/20", list.cards.length === 0 && "opacity-40")} />
-          ))}
-        </div>
-      ))}
-    </div>
-  );
-}
+import { BoardMiniature } from "./board-miniature";
 
 /** Dialog to create a board: a title, a starting template and a background. */
 export function CreateBoardDialog({ workspaceId }: { workspaceId: string }) {
@@ -73,7 +59,7 @@ export function CreateBoardDialog({ workspaceId }: { workspaceId: string }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button>
+        <Button size="lg">
           <PlusIcon /> New board
         </Button>
       </DialogTrigger>
@@ -97,11 +83,15 @@ export function CreateBoardDialog({ workspaceId }: { workspaceId: string }) {
                     onClick={() => pickTemplate(key)}
                     aria-pressed={selected}
                     className={cn(
-                      "relative space-y-2 rounded-lg border p-2 text-left outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring",
+                      "relative flex flex-col gap-2 rounded-2xl border p-2 text-left outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring",
                       selected && "border-foreground/60 bg-accent/40",
                     )}
                   >
-                    <TemplatePreview templateKey={key} />
+                    <BoardMiniature
+                      background={template.background}
+                      cardsPerList={template.lists.map((list) => list.cards.length)}
+                      className="h-20 rounded-lg p-2.5"
+                    />
                     <div className="px-0.5">
                       <p className="text-sm font-medium">{template.name}</p>
                       <p className="line-clamp-1 text-xs text-muted-foreground">{template.description}</p>
@@ -132,22 +122,7 @@ export function CreateBoardDialog({ workspaceId }: { workspaceId: string }) {
 
           <fieldset>
             <legend className="mb-2 text-sm font-medium">Background</legend>
-            <div className="flex flex-wrap gap-2">
-              {BOARD_BACKGROUNDS.map((bg) => (
-                <button
-                  type="button"
-                  key={bg}
-                  data-bg={bg}
-                  onClick={() => setBackground(bg)}
-                  aria-label={bg}
-                  aria-pressed={bg === background}
-                  className={cn(
-                    "board-bg size-9 rounded-md border outline-none ring-offset-2 ring-offset-background transition-shadow focus-visible:ring-2 focus-visible:ring-ring",
-                    bg === background && "ring-2 ring-foreground",
-                  )}
-                />
-              ))}
-            </div>
+            <ColorPicker label="Background" kind="bg" colors={BOARD_BACKGROUNDS} value={background} onChange={setBackground} />
           </fieldset>
 
           {error ? <p className="text-sm text-destructive">{error}</p> : null}

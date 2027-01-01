@@ -12,19 +12,17 @@ import {
   updateChecklistItemInput,
 } from "@/lib/validation";
 import { requireCard, requireChecklist, requireChecklistItem } from "../access";
-import { logActivity } from "../activity";
+import { logActivity, type Scope } from "../activity";
+import { announceCard, touchCard } from "../card-changes";
 import { db } from "../db";
-import { cards, checklistItems, checklists } from "../db/schema";
+import { checklistItems, checklists } from "../db/schema";
 import { parse, runAction } from "../errors";
 import { broadcast } from "../liveblocks";
-import { loadCardSummary } from "../queries";
 
 /** Tells everyone the card's checklist progress changed. */
-async function announce(boardId: string, cardId: string, actorId: string) {
-  await db.update(cards).set({ updatedAt: new Date() }).where(eq(cards.id, cardId));
-  const summary = await loadCardSummary(db, cardId);
-  if (summary) broadcast(boardId, { type: "card.upserted", card: summary, actorId });
-  broadcast(boardId, { type: "card.details", cardId, actorId });
+async function announceProgress(scope: Required<Scope>) {
+  await touchCard(db, scope.card.id);
+  await announceCard(scope);
 }
 
 /** Adds a checklist to a card. */
@@ -37,11 +35,12 @@ export async function createChecklist(input: unknown): Promise<ActionResult<{ id
       .insert(checklists)
       .values({ id: data.id, cardId: card.id, title: data.title, position: positionAtEnd(siblings) })
       .onConflictDoNothing();
-    await announce(board.id, card.id, user.id);
+    await announceProgress({ user, board, card });
     return { id: data.id };
   });
 }
 
+/** Renames a checklist. */
 export async function renameChecklist(input: unknown): Promise<ActionResult<{ id: string }>> {
   return runAction(async () => {
     const data = parse(renameChecklistInput, input);
@@ -52,12 +51,13 @@ export async function renameChecklist(input: unknown): Promise<ActionResult<{ id
   });
 }
 
+/** Deletes a checklist with its items. */
 export async function deleteChecklist(input: unknown): Promise<ActionResult<{ id: string }>> {
   return runAction(async () => {
     const data = parse(checklistIdInput, input);
     const { user, checklist, card, board } = await requireChecklist(data.checklistId, "board:edit");
     await db.delete(checklists).where(eq(checklists.id, checklist.id));
-    await announce(board.id, card.id, user.id);
+    await announceProgress({ user, board, card });
     return { id: checklist.id };
   });
 }
@@ -75,7 +75,7 @@ export async function createChecklistItem(input: unknown): Promise<ActionResult<
       .insert(checklistItems)
       .values({ id: data.id, checklistId: checklist.id, text: data.text, position: positionAtEnd(siblings) })
       .onConflictDoNothing();
-    await announce(board.id, card.id, user.id);
+    await announceProgress({ user, board, card });
     return { id: data.id };
   });
 }
@@ -88,33 +88,25 @@ export async function updateChecklistItem(input: unknown): Promise<ActionResult<
     await db.transaction(async (tx) => {
       await tx
         .update(checklistItems)
-        .set({
-          ...(data.text !== undefined && { text: data.text }),
-          ...(data.done !== undefined && { done: data.done }),
-        })
+        // Fields that weren't sent are undefined, which Drizzle skips.
+        .set({ text: data.text, done: data.done })
         .where(eq(checklistItems.id, item.id));
       if (data.done === true && !item.done) {
-        await logActivity(tx, {
-          workspaceId: board.workspaceId,
-          boardId: board.id,
-          cardId: card.id,
-          actorId: user.id,
-          type: "checklist.item_completed",
-          data: { text: item.text },
-        });
+        await logActivity(tx, { user, board, card }, { type: "checklist.item_completed", data: { text: item.text } });
       }
     });
-    await announce(board.id, card.id, user.id);
+    await announceProgress({ user, board, card });
     return { id: item.id };
   });
 }
 
+/** Deletes one item from a checklist. */
 export async function deleteChecklistItem(input: unknown): Promise<ActionResult<{ id: string }>> {
   return runAction(async () => {
     const data = parse(checklistItemIdInput, input);
     const { user, item, card, board } = await requireChecklistItem(data.itemId, "board:edit");
     await db.delete(checklistItems).where(eq(checklistItems.id, item.id));
-    await announce(board.id, card.id, user.id);
+    await announceProgress({ user, board, card });
     return { id: item.id };
   });
 }

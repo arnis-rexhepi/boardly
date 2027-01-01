@@ -11,7 +11,7 @@ type TemplateCard = {
   checklist?: { title: string; items: string[] };
 };
 
-export type BoardTemplate = {
+type BoardTemplate = {
   key: TemplateKey;
   name: string;
   description: string;

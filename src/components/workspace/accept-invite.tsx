@@ -17,7 +17,7 @@ export function AcceptInvite({ email }: { email: string }) {
 
   if (!isLoaded || userInvitations.isLoading) {
     return (
-      <div className="w-full max-w-sm space-y-3" aria-label="Loading your invites">
+      <div className="space-y-3" aria-label="Loading your invites">
         <Skeleton className="h-7 w-2/3" />
         <Skeleton className="h-16 w-full" />
       </div>
@@ -41,11 +41,11 @@ export function AcceptInvite({ email }: { email: string }) {
 
   if (userInvitations.isError || invitations.length === 0) {
     return (
-      <div className="w-full max-w-sm">
-        <h1 className="text-2xl font-semibold tracking-tight">
+      <div>
+        <h1 className="text-3xl leading-none font-bold tracking-tight">
           {userInvitations.isError ? "Couldn’t load your invites" : "No open invites"}
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
+        <p className="mt-2 text-muted-foreground">
           {userInvitations.isError ? (
             "Check your connection and reload the page."
           ) : (
@@ -55,7 +55,7 @@ export function AcceptInvite({ email }: { email: string }) {
             </>
           )}
         </p>
-        <Button asChild className="mt-6">
+        <Button asChild size="xl" className="mt-6">
           <Link href="/app">Go to your boards</Link>
         </Button>
       </div>
@@ -63,9 +63,9 @@ export function AcceptInvite({ email }: { email: string }) {
   }
 
   return (
-    <div className="w-full max-w-sm">
-      <h1 className="text-2xl font-semibold tracking-tight">You’re invited</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
+    <div>
+      <h1 className="text-3xl leading-none font-bold tracking-tight">You’re invited</h1>
+      <p className="mt-2 text-muted-foreground">
         Join as <span className="font-medium text-foreground">{email}</span>.
       </p>
       <ul className="mt-6 divide-y rounded-xl border bg-card">

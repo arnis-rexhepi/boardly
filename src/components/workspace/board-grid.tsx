@@ -1,33 +1,18 @@
-import { LayoutGridIcon } from "lucide-react";
 import Link from "next/link";
 import { RelativeTime } from "@/components/shared/relative-time";
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import type { BoardTile } from "@/server/queries";
+import { BoardMiniature } from "./board-miniature";
 import { CreateBoardDialog } from "./create-board-dialog";
-
-/** A small drawing of a board's columns, so tiles read as boards at a glance. */
-function MiniColumns({ count }: { count: number }) {
-  const heights = [62, 40, 78, 30, 52];
-  return (
-    <div className="flex h-full items-start gap-1.5 p-3">
-      {heights.slice(0, Math.max(2, Math.min(count, 5))).map((h, i) => (
-        <span key={i} className="w-6 rounded-[5px] bg-white/70 shadow-[0_1px_0_oklch(0_0_0/0.04)] dark:bg-white/10" style={{ height: `${h}%` }} />
-      ))}
-    </div>
-  );
-}
 
 /** Grid of board tiles, or an empty state that invites creating the first board. */
 export function BoardGrid({ boards, canCreate, workspaceId }: { boards: BoardTile[]; canCreate: boolean; workspaceId: string }) {
   if (boards.length === 0) {
     return (
-      <Empty className="rounded-xl border border-dashed bg-card py-16">
+      <Empty className="rounded-3xl bg-secondary py-20">
         <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <LayoutGridIcon />
-          </EmptyMedia>
-          <EmptyTitle>Start your first board</EmptyTitle>
-          <EmptyDescription>
+          <EmptyTitle className="text-3xl font-bold tracking-tight">Start your first board</EmptyTitle>
+          <EmptyDescription className="text-base">
             {canCreate
               ? "Begin blank or from a template like Sprint, Content calendar or Hiring. Everyone in the workspace sees changes live."
               : "When someone creates a board, it shows up here."}
@@ -43,22 +28,22 @@ export function BoardGrid({ boards, canCreate, workspaceId }: { boards: BoardTil
   }
 
   return (
-    <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-x-5 gap-y-7">
       {boards.map((board) => (
         <li key={board.id}>
           <Link
             href={`/b/${board.id}`}
-            className="group block overflow-hidden rounded-xl border bg-card shadow-card outline-none transition-[box-shadow,transform] hover:-translate-y-0.5 hover:shadow-lift focus-visible:ring-2 focus-visible:ring-ring"
+            className="group block rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background"
           >
-            <div data-bg={board.background} className="board-bg h-24 border-b">
-              <MiniColumns count={board.listCount} />
-            </div>
-            <div className="space-y-1 px-3.5 py-3">
-              <p className="truncate text-sm font-semibold">{board.title}</p>
-              <p className="text-xs text-muted-foreground">
-                {board.cardCount} {board.cardCount === 1 ? "card" : "cards"} · <RelativeTime date={board.updatedAt} />
-              </p>
-            </div>
+            <BoardMiniature
+              background={board.background}
+              cardsPerList={board.cardsPerList}
+              className="h-36 transition-shadow group-hover:shadow-lift"
+            />
+            <p className="mt-3 truncate text-lg leading-tight font-bold">{board.title}</p>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              {board.cardCount} {board.cardCount === 1 ? "card" : "cards"}, <RelativeTime date={board.updatedAt} />
+            </p>
           </Link>
         </li>
       ))}

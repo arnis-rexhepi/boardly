@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { BOARD_BACKGROUNDS, COVER_COLORS, LABEL_COLORS, LIMITS, REACTION_EMOJIS } from "./constants";
+import { BOARD_BACKGROUNDS, LABEL_COLORS, LIMITS, REACTION_EMOJIS } from "./constants";
 import { ID_PATTERN } from "./ids";
+import { ROLES } from "./permissions";
 import { TEMPLATE_KEYS } from "./templates";
 
 /**
@@ -8,7 +9,8 @@ import { TEMPLATE_KEYS } from "./templates";
  * instant form feedback, but the server always parses again: never trust the client.
  */
 
-const id = z.string().regex(ID_PATTERN, "Invalid id");
+/** An id made by createId. */
+export const id = z.string().regex(ID_PATTERN, "Invalid id");
 const title = (max: number) =>
   z
     .string()
@@ -62,7 +64,7 @@ export const updateCardInput = z.object({
   title: title(LIMITS.cardTitle).optional(),
   dueAt: z.iso.datetime({ offset: true }).nullable().optional(),
   dueCompleted: z.boolean().optional(),
-  coverColor: z.enum(COVER_COLORS).nullable().optional(),
+  coverColor: z.enum(LABEL_COLORS).nullable().optional(),
   coverAttachmentId: id.nullable().optional(),
 });
 
@@ -136,7 +138,7 @@ export const toggleReactionInput = z.object({
   on: z.boolean(),
 });
 
-const role = z.enum(["admin", "member", "guest"]);
+const role = z.enum(ROLES);
 
 export const inviteMembersInput = z.object({
   workspaceId: z.string().min(1),

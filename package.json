@@ -26,8 +26,6 @@
     "@liveblocks/node": "^3.25.3",
     "@liveblocks/react": "^3.25.3",
     "@liveblocks/react-tiptap": "^3.25.3",
-    "@liveblocks/react-ui": "^3.25.3",
-    "@liveblocks/yjs": "^3.25.3",
     "@modelcontextprotocol/server": "^2.6.0",
     "@tiptap/core": "^3.35.3",
     "@tiptap/extensions": "^3.35.3",

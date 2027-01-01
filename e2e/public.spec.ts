@@ -3,9 +3,17 @@ import { expect, test } from "@playwright/test";
 test.describe("public pages", () => {
   test("the home page explains the product and links to sign up", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("moves together");
-    await page.getByRole("link", { name: "Get started", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("They see it there");
+    await page.getByRole("link", { name: "Create a free board" }).first().click();
     await expect(page).toHaveURL(/\/sign-up/);
+  });
+
+  test("a card moved on one demo screen moves on the other", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await page.getByRole("group", { name: "Your screen" }).getByRole("button", { name: "Design the poster" }).press("Enter");
+    const jane = page.getByRole("group", { name: "Jane's screen" });
+    await expect(jane.getByRole("button", { name: "Design the poster, in Doing" })).toBeVisible();
   });
 
   test("signed-out visitors are sent to sign in", async ({ page }) => {

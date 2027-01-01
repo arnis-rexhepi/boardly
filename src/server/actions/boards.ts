@@ -113,13 +113,7 @@ export async function createBoard(input: unknown): Promise<ActionResult<{ id: st
         }
       }
 
-      await logActivity(tx, {
-        workspaceId: workspace.id,
-        boardId,
-        actorId: user.id,
-        type: "board.created",
-        data: { title: data.title, template: template.key },
-      });
+      await logActivity(tx, { user, board: { id: boardId, workspaceId: workspace.id } }, { type: "board.created", data: { title: data.title, template: template.key } });
     });
 
     revalidatePath(`/w/${workspace.slug}`);
@@ -132,20 +126,15 @@ export async function updateBoard(input: unknown): Promise<ActionResult<BoardDto
   return runAction(async () => {
     const data = parse(updateBoardInput, input);
     const { user, board } = await requireBoard(data.boardId, "board:edit");
-    const patch = {
-      ...(data.title !== undefined && { title: data.title }),
-      ...(data.background !== undefined && { background: data.background }),
-    };
     const updated = await db.transaction(async (tx) => {
-      const [row] = await tx.update(boards).set(patch).where(eq(boards.id, board.id)).returning();
+      const [row] = await tx
+        .update(boards)
+        // Fields that weren't sent are undefined, which Drizzle skips.
+        .set({ title: data.title, background: data.background })
+        .where(eq(boards.id, board.id))
+        .returning();
       if (data.title !== undefined && data.title !== board.title) {
-        await logActivity(tx, {
-          workspaceId: board.workspaceId,
-          boardId: board.id,
-          actorId: user.id,
-          type: "board.renamed",
-          data: { from: board.title, to: data.title },
-        });
+        await logActivity(tx, { user, board }, { type: "board.renamed", data: { from: board.title, to: data.title } });
       }
       return row;
     });
@@ -182,12 +171,7 @@ export async function setBoardSharing(input: unknown): Promise<ActionResult<Boar
         .set({ shareToken: data.enabled ? (board.shareToken ?? createToken()) : null })
         .where(eq(boards.id, board.id))
         .returning();
-      await logActivity(tx, {
-        workspaceId: board.workspaceId,
-        boardId: board.id,
-        actorId: user.id,
-        type: data.enabled ? "board.shared" : "board.unshared",
-      });
+      await logActivity(tx, { user, board }, { type: data.enabled ? "board.shared" : "board.unshared" });
       return row;
     });
     const dto = toBoardDto(updated);
@@ -197,6 +181,7 @@ export async function setBoardSharing(input: unknown): Promise<ActionResult<Boar
   });
 }
 
+/** Refreshes the workspace's list of boards, and returns the workspace's slug. */
 async function revalidateWorkspace(workspaceId: string): Promise<string> {
   const [workspace] = await db.select({ slug: workspaces.slug }).from(workspaces).where(eq(workspaces.id, workspaceId));
   if (workspace) revalidatePath(`/w/${workspace.slug}`);

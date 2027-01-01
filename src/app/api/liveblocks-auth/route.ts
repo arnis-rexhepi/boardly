@@ -1,16 +1,18 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { colorForUser } from "@/lib/colors";
+import { ID_PATTERN } from "@/lib/ids";
 import { can } from "@/lib/permissions";
 import { parseRoomId } from "@/lib/rooms";
 import { getCurrentUser, getRole } from "@/server/auth";
 import { db } from "@/server/db";
-import { boards } from "@/server/db/schema";
-import { colorForUser, liveblocks } from "@/server/liveblocks";
+import { boards, type BoardRow } from "@/server/db/schema";
+import { liveblocks } from "@/server/liveblocks";
 
 const body = z.object({
   room: z.string().max(100),
   shareToken: z.string().max(64).optional(),
-  visitorId: z.string().regex(/^[0-9A-Za-z]{16}$/).optional(),
+  visitorId: z.string().regex(ID_PATTERN).optional(),
 });
 
 // Read-only, but still allowed to show their cursor and that they're here.
@@ -33,30 +35,26 @@ export async function POST(request: Request) {
   const [board] = await db.select().from(boards).where(eq(boards.id, room.boardId));
   if (!board || board.archivedAt) return new Response("Forbidden", { status: 403 });
 
+  const visitor = await identify(board, parsed.data);
+  if (!visitor) return new Response("Forbidden", { status: 403 });
+
+  const session = liveblocks.prepareSession(visitor.id, {
+    userInfo: { name: visitor.name, avatar: visitor.avatar, color: colorForUser(visitor.id) },
+  });
+  session.allow(parsed.data.room, visitor.canEdit ? WRITE : READ_WITH_PRESENCE);
+  const { status, body: token } = await session.authorize();
+  return new Response(token, { status });
+}
+
+/** Who is asking to join: a member, someone with the board's current public link, or nobody we can let in. */
+async function identify(board: BoardRow, { shareToken, visitorId }: z.infer<typeof body>) {
   const user = await getCurrentUser();
-  const role = user ? await getRole(user.id, board.workspaceId) : null;
-
+  const role = user && (await getRole(user.id, board.workspaceId));
   if (user && role) {
-    const session = liveblocks.prepareSession(user.id, {
-      userInfo: { name: user.name, avatar: user.imageUrl ?? undefined, color: colorForUser(user.id) },
-    });
-    session.allow(parsed.data.room, can(role, "board:edit") ? WRITE : READ_WITH_PRESENCE);
-    const { status, body: token } = await session.authorize();
-    return new Response(token, { status });
+    return { id: user.id, name: user.name, avatar: user.imageUrl ?? undefined, canEdit: can(role, "board:edit") };
   }
-
-  // Not a member: only allowed in with the board's current public share token,
-  // and only to the two rooms the share page shows.
-  const { shareToken, visitorId } = parsed.data;
-  const isSharedRoom = room.kind === "board" || room.kind === "whiteboard";
-  if (isSharedRoom && board.shareToken && shareToken === board.shareToken && visitorId) {
-    const session = liveblocks.prepareSession(`visitor:${visitorId}`, {
-      userInfo: { name: "Visitor", color: colorForUser(visitorId) },
-    });
-    session.allow(parsed.data.room, READ_WITH_PRESENCE);
-    const { status, body: token } = await session.authorize();
-    return new Response(token, { status });
+  if (visitorId && board.shareToken && shareToken === board.shareToken) {
+    return { id: `visitor:${visitorId}`, name: "Visitor", canEdit: false };
   }
-
-  return new Response("Forbidden", { status: 403 });
+  return null;
 }

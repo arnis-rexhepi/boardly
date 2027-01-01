@@ -14,12 +14,13 @@ import { ROLE_LABELS, type Role } from "@/lib/permissions";
 
 type WorkspaceOption = { id: string; slug: string; name: string; imageUrl: string | null; role: Role };
 
+/** A workspace's logo, or its first letter when it has none. */
 function WorkspaceIcon({ workspace }: { workspace: Pick<WorkspaceOption, "name" | "imageUrl"> }) {
   return workspace.imageUrl ? (
-    // eslint-disable-next-line @next/next/no-img-element -- tiny avatar from Clerk's CDN
-    <img src={workspace.imageUrl} alt="" className="size-5 rounded-md object-cover" />
+    // eslint-disable-next-line @next/next/no-img-element -- tiny logo from Clerk's CDN
+    <img src={workspace.imageUrl} alt="" className="size-6 rounded-[7px] object-cover" />
   ) : (
-    <span className="flex size-5 items-center justify-center rounded-md bg-foreground text-[11px] font-semibold text-background">
+    <span aria-hidden className="flex size-6 items-center justify-center rounded-[7px] bg-secondary text-sm font-bold text-secondary-foreground">
       {workspace.name.slice(0, 1).toUpperCase()}
     </span>
   );
@@ -35,7 +36,7 @@ export function WorkspaceSwitcher({
 }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex h-8 max-w-[14rem] items-center gap-2 rounded-md px-2 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent">
+      <DropdownMenuTrigger className="flex h-9 max-w-[14rem] min-w-0 items-center gap-2 rounded-xl px-2 font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent">
         {current ? <WorkspaceIcon workspace={current} /> : null}
         <span className="truncate">{current?.name ?? "Workspaces"}</span>
         <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted-foreground" />

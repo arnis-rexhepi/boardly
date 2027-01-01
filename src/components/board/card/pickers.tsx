@@ -1,13 +1,15 @@
 "use client";
 
-import { format, set } from "date-fns";
+import { format, parse } from "date-fns";
 import { CheckIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
+import { ColorPicker } from "@/components/shared/color-picker";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
+import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { COVER_COLORS, LABEL_COLORS, LIMITS } from "@/lib/constants";
+import { LABEL_COLORS, LIMITS } from "@/lib/constants";
 import { createId } from "@/lib/ids";
 import type { CardSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -50,7 +52,7 @@ export function LabelPicker({ card, children }: PickerProps) {
             <div data-color={editing.color} className="chip flex h-8 items-center rounded-md px-3 text-sm font-semibold">
               {editing.name || "\u00a0"}
             </div>
-            <input
+            <Input
               autoFocus
               value={editing.name}
               onChange={(e) => setEditing({ ...editing, name: e.target.value })}
@@ -58,27 +60,15 @@ export function LabelPicker({ card, children }: PickerProps) {
               maxLength={LIMITS.labelName}
               placeholder="Name (optional)"
               aria-label="Label name"
-              className="h-8 w-full rounded-md border bg-card px-2.5 text-sm outline-none focus:ring-2 focus:ring-ring"
             />
-            <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="Label color">
-              {LABEL_COLORS.map((color) => (
-                <button
-                  key={color}
-                  type="button"
-                  role="radio"
-                  aria-checked={editing.color === color}
-                  aria-label={color}
-                  data-color={color}
-                  onClick={() => setEditing({ ...editing, color })}
-                  className={cn(
-                    "swatch flex h-7 items-center justify-center rounded-md",
-                    editing.color === color && "ring-2 ring-foreground ring-offset-2 ring-offset-popover",
-                  )}
-                >
-                  {editing.color === color ? <CheckIcon className="size-3.5 text-white" /> : null}
-                </button>
-              ))}
-            </div>
+            <ColorPicker
+              label="Label color"
+              kind="color"
+              colors={LABEL_COLORS}
+              value={editing.color}
+              onChange={(color) => setEditing({ ...editing, color })}
+              className="grid grid-cols-5"
+            />
             <div className="flex gap-1">
               <Button size="sm" onClick={save}>
                 {editing.id ? "Save" : "Create"}
@@ -103,12 +93,12 @@ export function LabelPicker({ card, children }: PickerProps) {
           </div>
         ) : (
           <>
-            <input
+            <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search labels"
               aria-label="Search labels"
-              className="mb-2 h-8 w-full rounded-md border bg-card px-2.5 text-sm outline-none focus:ring-2 focus:ring-ring"
+              className="mb-2"
             />
             <ul className="max-h-64 space-y-1 overflow-y-auto">
               {shown.map((label) => {
@@ -166,7 +156,7 @@ export function LabelPicker({ card, children }: PickerProps) {
 }
 
 /** Assign or unassign workspace members. Guests can't be assigned work. */
-export function MemberPicker({ card, children }: PickerProps) {
+export function PeoplePicker({ card, children }: PickerProps) {
   const { dispatch } = useBoardContext();
   const members = useBoard((s) => s.members.filter((m) => m.role !== "guest"), shallowEqual);
   const [query, setQuery] = useState("");
@@ -176,12 +166,12 @@ export function MemberPicker({ card, children }: PickerProps) {
     <Popover>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent align="start" className="w-64 p-2">
-        <input
+        <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search members"
-          aria-label="Search members"
-          className="mb-2 h-8 w-full rounded-md border bg-card px-2.5 text-sm outline-none focus:ring-2 focus:ring-ring"
+          placeholder="Search people"
+          aria-label="Search people"
+          className="mb-2"
         />
         <ul className="max-h-64 space-y-0.5 overflow-y-auto">
           {shown.map((member) => {
@@ -202,7 +192,7 @@ export function MemberPicker({ card, children }: PickerProps) {
               </li>
             );
           })}
-          {shown.length === 0 ? <li className="px-1 py-2 text-sm text-muted-foreground">No members found.</li> : null}
+          {shown.length === 0 ? <li className="px-1 py-2 text-sm text-muted-foreground">No one found.</li> : null}
         </ul>
       </PopoverContent>
     </Popover>
@@ -211,65 +201,53 @@ export function MemberPicker({ card, children }: PickerProps) {
 
 /** Pick a due date and time, or remove it. */
 export function DuePicker({ card, children }: PickerProps) {
-  const { dispatch } = useBoardContext();
   const [open, setOpen] = useState(false);
-  const current = card.dueAt ? new Date(card.dueAt) : null;
-  const [day, setDay] = useState<Date | undefined>(current ?? undefined);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>{children}</PopoverTrigger>
+      <PopoverContent align="start" className="w-auto p-2">
+        <DueForm card={card} onDone={() => setOpen(false)} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** Exists only while the picker is open, so it always starts from the card's current date. */
+function DueForm({ card, onDone }: { card: CardSummary; onDone: () => void }) {
+  const { dispatch } = useBoardContext();
+  const current = card.dueAt ? new Date(card.dueAt) : undefined;
+  const [day, setDay] = useState(current);
   const [time, setTime] = useState(current ? format(current, "HH:mm") : "17:00");
 
-  const save = () => {
-    if (!day) return;
-    const [hours, minutes] = time.split(":").map(Number);
-    const due = set(day, { hours: hours || 0, minutes: minutes || 0, seconds: 0, milliseconds: 0 });
-    dispatch({ type: "updateCard", input: { cardId: card.id, dueAt: due.toISOString() } });
-    setOpen(false);
+  const save = (dueAt: string | null) => {
+    dispatch({ type: "updateCard", input: { cardId: card.id, dueAt } });
+    onDone();
   };
 
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) {
-          setDay(current ?? undefined);
-          setTime(current ? format(current, "HH:mm") : "17:00");
-        }
-      }}
-    >
-      <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent align="start" className="w-auto p-2">
-        <Calendar mode="single" selected={day} onSelect={setDay} defaultMonth={day} />
-        <div className="flex items-center gap-2 border-t px-1 pt-2">
-          <label htmlFor="due-time" className="text-xs font-medium text-muted-foreground">
-            Time
-          </label>
-          <input
-            id="due-time"
-            type="time"
-            value={time}
-            onChange={(e) => setTime(e.target.value)}
-            className="h-8 rounded-md border bg-card px-2 text-sm outline-none focus:ring-2 focus:ring-ring"
-          />
-        </div>
-        <div className="flex gap-1 px-1 pt-2">
-          <Button size="sm" onClick={save} disabled={!day}>
-            Save
+    <>
+      <Calendar mode="single" selected={day} onSelect={setDay} defaultMonth={day} />
+      <div className="flex items-center gap-2 border-t px-1 pt-2">
+        <label htmlFor="due-time" className="text-xs font-medium text-muted-foreground">
+          Time
+        </label>
+        <Input id="due-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} className="w-auto" />
+      </div>
+      <div className="flex gap-1 px-1 pt-2">
+        <Button
+          size="sm"
+          disabled={!day || !time}
+          onClick={() => day && save(parse(time, "HH:mm", day).toISOString())}
+        >
+          Save
+        </Button>
+        {current ? (
+          <Button size="sm" variant="ghost" onClick={() => save(null)}>
+            Remove
           </Button>
-          {card.dueAt ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                dispatch({ type: "updateCard", input: { cardId: card.id, dueAt: null } });
-                setOpen(false);
-              }}
-            >
-              Remove
-            </Button>
-          ) : null}
-        </div>
-      </PopoverContent>
-    </Popover>
+        ) : null}
+      </div>
+    </>
   );
 }
 
@@ -282,22 +260,14 @@ export function CoverPicker({ card, children }: PickerProps) {
       <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent align="start" className="w-64 p-3">
         <PickerHeading>Cover color</PickerHeading>
-        <div className="grid grid-cols-5 gap-1.5">
-          {COVER_COLORS.map((color) => (
-            <button
-              key={color}
-              type="button"
-              data-color={color}
-              aria-label={`${color} cover`}
-              aria-pressed={card.coverColor === color}
-              onClick={() => dispatch({ type: "updateCard", input: { cardId: card.id, coverColor: color } })}
-              className={cn(
-                "swatch h-8 rounded-md",
-                card.coverColor === color && "ring-2 ring-foreground ring-offset-2 ring-offset-popover",
-              )}
-            />
-          ))}
-        </div>
+        <ColorPicker
+          label="Cover color"
+          kind="color"
+          colors={LABEL_COLORS}
+          value={card.coverColor}
+          onChange={(coverColor) => dispatch({ type: "updateCard", input: { cardId: card.id, coverColor } })}
+          className="grid grid-cols-5"
+        />
         <p className="mt-3 text-xs text-muted-foreground">Tip: any image attachment can be the cover.</p>
         {hasCover ? (
           <Button

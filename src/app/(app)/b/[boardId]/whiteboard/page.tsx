@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getMemberBoard } from "@/server/board-pages";
+import { getMemberBoard } from "@/server/page-data";
 import { BoardScreen } from "../board-screen";
 
 export async function generateMetadata({ params }: PageProps<"/b/[boardId]/whiteboard">): Promise<Metadata> {

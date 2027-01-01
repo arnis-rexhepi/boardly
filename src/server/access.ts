@@ -1,5 +1,5 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { Action } from "@/lib/permissions";
 import { requireBoard } from "./auth";
 import { db, type Tx } from "./db";
@@ -78,6 +78,16 @@ export async function requireAttachment(attachmentId: string, action: Action) {
     .where(eq(attachments.id, attachmentId));
   if (!row) throw notFound("That attachment");
   return { ...row, ...(await requireBoard(row.card.boardId, action)) };
+}
+
+/** The board behind a public share link. Works without signing in, as long as the link is on. */
+export async function requireSharedBoard(token: string) {
+  const [board] = await db
+    .select()
+    .from(boards)
+    .where(and(eq(boards.shareToken, token), isNull(boards.archivedAt)));
+  if (!board) throw notFound("That board");
+  return board;
 }
 
 /**

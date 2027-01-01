@@ -7,7 +7,7 @@ import { notifications, type NotificationData } from "./db/schema";
 import { deliverNotificationEmails } from "./email";
 import { inngest } from "./inngest/client";
 
-export type NewNotification = {
+type NewNotification = {
   userId: string;
   actorId: string | null;
   type: "mention" | "assigned" | "due_soon";

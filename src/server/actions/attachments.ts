@@ -6,11 +6,10 @@ import type { ActionResult } from "@/lib/types";
 import { attachmentIdInput } from "@/lib/validation";
 import { requireAttachment } from "../access";
 import { logActivity } from "../activity";
+import { announceCard, touchCard } from "../card-changes";
 import { db } from "../db";
 import { attachments, cards } from "../db/schema";
 import { parse, runAction } from "../errors";
-import { broadcast } from "../liveblocks";
-import { loadCardSummary } from "../queries";
 import { getUtapi } from "../uploadthing";
 
 /** Removes an attachment from the card and deletes the file from storage. */
@@ -23,24 +22,15 @@ export async function deleteAttachment(input: unknown): Promise<ActionResult<{ i
       if (card.coverAttachmentId === attachment.id) {
         await tx.update(cards).set({ coverAttachmentId: null }).where(eq(cards.id, card.id));
       } else {
-        await tx.update(cards).set({ updatedAt: new Date() }).where(eq(cards.id, card.id));
+        await touchCard(tx, card.id);
       }
-      await logActivity(tx, {
-        workspaceId: board.workspaceId,
-        boardId: board.id,
-        cardId: card.id,
-        actorId: user.id,
-        type: "attachment.removed",
-        data: { name: attachment.name },
-      });
+      await logActivity(tx, { user, board, card }, { type: "attachment.removed", data: { name: attachment.name } });
     });
     if (services.uploads) {
       // The row is gone either way; a leftover file is harmless, so don't fail the request over it.
       await getUtapi().deleteFiles(attachment.fileKey).catch((error) => console.error("[uploads] delete failed", error));
     }
-    const summary = await loadCardSummary(db, card.id);
-    if (summary) broadcast(board.id, { type: "card.upserted", card: summary, actorId: user.id });
-    broadcast(board.id, { type: "card.details", cardId: card.id, actorId: user.id });
+    await announceCard({ user, board, card });
     return { id: attachment.id };
   });
 }

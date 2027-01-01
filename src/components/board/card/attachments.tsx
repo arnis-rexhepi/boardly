@@ -20,7 +20,7 @@ import { useBoardContext } from "../board-provider";
 import type { CardDetailsApi } from "./use-card-details";
 
 /** Human-friendly file size, like "2.4 MB". */
-export function formatBytes(bytes: number): string {
+function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const units = ["KB", "MB", "GB"];
   let value = bytes / 1024;
@@ -38,38 +38,14 @@ function iconFor(contentType: string) {
   return FileIcon;
 }
 
-/** The "Attach" button. Uploads go straight to storage after the server checks permission. */
-export function useAttachmentUpload(cardId: string, api: CardDetailsApi) {
-  const { startUpload, isUploading } = useUploadThing("cardAttachment", {
-    onClientUploadComplete: () => {
-      void api.reload();
-    },
-    onUploadError: (error) => {
-      toast.error(error.message || "The upload failed. Try again.");
-    },
-  });
-  const upload = (files: File[]) => {
-    if (files.length === 0) return;
-    void startUpload(files, { cardId });
-  };
-  return { upload, isUploading };
-}
-
-/** Hidden file picker plus a button that opens it. */
-export function AttachButton({
-  onFiles,
-  busy,
-  disabled,
-  children,
-  className,
-}: {
-  onFiles: (files: File[]) => void;
-  busy: boolean;
-  disabled?: boolean;
-  children: React.ReactNode;
-  className?: string;
-}) {
+/** Picks files and uploads them straight to storage, after the server checked permission. */
+export function UploadButton({ cardId, api, label }: { cardId: string; api: CardDetailsApi; label: string }) {
   const input = useRef<HTMLInputElement>(null);
+  const { startUpload, isUploading } = useUploadThing("cardAttachment", {
+    onClientUploadComplete: () => void api.reload(),
+    onUploadError: (error) => void toast.error(error.message || "The upload failed. Try again."),
+  });
+
   return (
     <>
       <input
@@ -78,18 +54,14 @@ export function AttachButton({
         multiple
         hidden
         onChange={(e) => {
-          onFiles(Array.from(e.target.files ?? []));
+          const files = Array.from(e.target.files ?? []);
+          // Cleared, so the same file can be picked again.
           e.target.value = "";
+          if (files.length > 0) void startUpload(files, { cardId });
         }}
       />
-      <Button
-        variant="secondary"
-        size="sm"
-        className={className}
-        disabled={busy || disabled}
-        onClick={() => input.current?.click()}
-      >
-        <PaperclipIcon /> {busy ? "Uploading…" : children}
+      <Button variant="secondary" size="sm" disabled={isUploading} onClick={() => input.current?.click()}>
+        <PaperclipIcon /> {isUploading ? "Uploading…" : label}
       </Button>
     </>
   );
@@ -110,7 +82,6 @@ export function Attachments({
   editable: boolean;
 }) {
   const { dispatch } = useBoardContext();
-  if (attachments.length === 0) return null;
 
   return (
     <ul className="space-y-2">

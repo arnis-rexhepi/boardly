@@ -1,6 +1,7 @@
 import { OrganizationList } from "@clerk/nextjs";
 import type { Metadata } from "next";
 import { AppHeader } from "@/components/app/app-header";
+import { Page } from "@/components/app/page";
 
 export const metadata: Metadata = { title: "Choose a workspace" };
 
@@ -9,21 +10,20 @@ export default function OnboardingPage() {
   return (
     <>
       <AppHeader />
-      <main className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center px-4 py-16">
-        <div className="mb-8 text-center">
-          <h1 className="text-2xl font-semibold tracking-tight">Pick a workspace</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            A workspace is your team’s home: its boards and the people who can see them. Create one, or join one you’ve
-            been invited to.
-          </p>
+      <Page
+        title="Pick a workspace"
+        text="A workspace is your team’s home: its boards and the people who can see them. Create one, or join one you’ve been invited to."
+      >
+        <div className="fill-with-clerk max-w-lg rounded-2xl bg-card p-4 sm:p-6">
+          <OrganizationList
+            hidePersonal
+            afterCreateOrganizationUrl="/w/:slug"
+            afterSelectOrganizationUrl="/w/:slug"
+            // The page already has a title, and Clerk's made-up logos don't match ours.
+            appearance={{ elements: { header: "hidden", organizationPreviewAvatarContainer: "hidden" } }}
+          />
         </div>
-        <OrganizationList
-          hidePersonal
-          afterCreateOrganizationUrl="/w/:slug"
-          afterSelectOrganizationUrl="/w/:slug"
-          appearance={{ elements: { rootBox: "w-full", cardBox: "w-full shadow-none border" } }}
-        />
-      </main>
+      </Page>
     </>
   );
 }

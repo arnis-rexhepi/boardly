@@ -12,7 +12,7 @@ export default function ErrorPage({ error, retry }: { error: unknown; retry: () 
 
   return (
     <MessageScreen title="Something went wrong" text="This page didn't load. Try again, and if it keeps happening, come back in a few minutes.">
-      <Button onClick={() => retry()}>Try again</Button>
+      <Button size="xl" onClick={() => retry()}>Try again</Button>
     </MessageScreen>
   );
 }

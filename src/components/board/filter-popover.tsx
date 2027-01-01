@@ -4,6 +4,7 @@ import { FilterIcon, SearchIcon, XIcon } from "lucide-react";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { activeFilterCount, EMPTY_FILTERS, UNASSIGNED, type CardFilters, type DueFilter } from "@/lib/filters";
 import { cn } from "@/lib/utils";
@@ -21,7 +22,7 @@ function toggle<T>(values: T[], value: T): T[] {
   return values.includes(value) ? values.filter((v) => v !== value) : [...values, value];
 }
 
-/** Narrow the board down by keyword, label, member and due date. */
+/** Narrow the board down by keyword, person, due date and label. */
 export function FilterPopover() {
   const { filters, setFilters } = useBoardUi();
   const labels = useBoard((s) => Object.values(s.labels), shallowEqual);
@@ -35,31 +36,30 @@ export function FilterPopover() {
         <PopoverTrigger asChild>
           <Button
             variant={count ? "default" : "ghost"}
-            size="sm"
             className={cn(count && "rounded-r-none")}
             aria-label={count ? `Filters, ${count} active` : "Filters"}
           >
             <FilterIcon />
-            <span className="hidden sm:inline">Filter</span>
-            {count ? <span className="rounded bg-white/20 px-1 text-[11px] tabular-nums">{count}</span> : null}
+            <span className="hidden xl:inline">Filter</span>
+            {count ? <span className="rounded bg-black/10 px-1 text-[11px] tabular-nums">{count}</span> : null}
           </Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="max-h-(--radix-popover-content-available-height) w-80 space-y-4 overflow-y-auto p-3">
           <div className="relative">
             <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <input
+            <Input
               value={filters.text}
               onChange={(e) => set({ text: e.target.value })}
               placeholder="Filter cards by keyword"
               aria-label="Filter by keyword"
-              className="h-8 w-full rounded-md border bg-card pr-2.5 pl-8 text-sm outline-none focus:ring-2 focus:ring-ring"
+              className="pl-8"
             />
           </div>
 
-          <FilterGroup title="Members">
+          <FilterGroup title="People">
             <FilterOption checked={filters.memberIds.includes(UNASSIGNED)} onChange={() => set({ memberIds: toggle(filters.memberIds, UNASSIGNED) })}>
               <span className="flex size-6 items-center justify-center rounded-full border border-dashed text-[10px] text-muted-foreground">?</span>
-              No members
+              No one assigned
             </FilterOption>
             {members
               .filter((m) => m.role !== "guest")
@@ -93,7 +93,7 @@ export function FilterPopover() {
         </PopoverContent>
       </Popover>
       {count ? (
-        <Button size="icon-sm" className="rounded-l-none border-l border-white/20" aria-label="Clear filters" onClick={() => setFilters(EMPTY_FILTERS)}>
+        <Button size="icon" className="rounded-l-none border-l-black/15" aria-label="Clear filters" onClick={() => setFilters(EMPTY_FILTERS)}>
           <XIcon />
         </Button>
       ) : null}

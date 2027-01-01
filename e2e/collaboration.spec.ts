@@ -95,7 +95,7 @@ test.describe("working together on a board", () => {
     }
     await a.getByLabel("Card title").press("Escape");
     await list(a, "To do").getByRole("button", { name: mine }).click();
-    await a.getByRole("button", { name: "Members", exact: true }).click();
+    await a.getByRole("button", { name: "Assign people" }).click();
     const person = a.getByRole("checkbox").last();
     const name = (await person.locator("span.truncate").innerText()).trim();
     await person.click();
